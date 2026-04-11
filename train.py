@@ -48,14 +48,48 @@ class SnakeCNN(BaseFeaturesExtractor):
 
 class SnakeCallback(BaseCallback):
     """
-    Custom callback to log game progress, scores, and save the best model.
+    Custom callback to log game progress, scores, save the best model,
+    and optionally render a game every N games.
     """
-    def __init__(self, verbose=0):
+    def __init__(self, render_freq=200, verbose=0):
         super().__init__(verbose)
         self.game_count = 0
         self.record = 0
         self.start_time = time.time()
         self.game_start_time = time.time()
+        self.render_freq = render_freq
+        
+    def _run_render_episode(self):
+        """运行一局带有 UI 渲染的游戏"""
+        print(f"\n--- Starting render episode for Game {self.game_count} ---")
+        # 创建一个带有渲染的独立环境用于展示
+        render_env = SnakeAIEnv(render_mode="human")
+        render_env.settings.fps = 15 # 降低帧率让人能看清
+        
+        obs, _ = render_env.reset()
+        done = False
+        
+        while not done:
+            # 处理退出事件以防卡死
+            import pygame
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    return
+                    
+            # 预测动作（确保传入模型所在的 device）
+            action, _ = self.model.predict(obs, deterministic=True)
+            obs, reward, terminated, truncated, info = render_env.step(int(action))
+            done = terminated or truncated
+            
+            # 限制渲染速度
+            render_env.clock.tick(render_env.settings.fps)
+            
+        score = info.get('score', 0)
+        print(f"--- Render episode finished. Score: {score} ---\n")
+        
+        # 清理渲染窗口
+        pygame.quit()
 
     def _on_step(self) -> bool:
         # Check if an episode ended
@@ -90,6 +124,10 @@ class SnakeCallback(BaseCallback):
                 self.logger.record("training/record", self.record)
                 
                 self.game_start_time = time.time()
+                
+                # 每隔 render_freq (默认200) 局，暂停训练，弹窗演示一次
+                if self.game_count % self.render_freq == 0:
+                    self._run_render_episode()
                 
         return True
 

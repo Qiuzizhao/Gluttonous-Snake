@@ -42,11 +42,8 @@ class SnakeAIEnv(gym.Env):
             dtype=np.uint8
         )
         
-        if self.render_mode == "human":
-            self.screen = pygame.display.set_mode(self.settings.screen_size)
-            pygame.display.set_caption("Gluttonous Snake AI - CNN")
-        else:
-            self.screen = pygame.Surface(self.settings.screen_size)
+        self.screen = None
+        self._init_render()
 
         self.stats = GameStats(self)
         self.score_board = Scoreboard(self)
@@ -55,6 +52,21 @@ class SnakeAIEnv(gym.Env):
         self.clock = pygame.time.Clock()
         
         self.reset()
+
+    def _init_render(self):
+        '''初始化或重新初始化渲染界面'''
+        if self.render_mode == "human":
+            self.screen = pygame.display.set_mode(self.settings.screen_size)
+            pygame.display.set_caption("Gluttonous Snake AI - CNN")
+        else:
+            if self.screen is not None:
+                pygame.display.quit()
+            self.screen = pygame.Surface(self.settings.screen_size)
+
+    def set_render_mode(self, render_mode):
+        '''动态修改渲染模式'''
+        self.render_mode = render_mode
+        self._init_render()
 
     def _map_direction(self, dir_str):
         if dir_str == 'left':
