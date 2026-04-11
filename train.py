@@ -51,7 +51,7 @@ class SnakeCallback(BaseCallback):
     Custom callback to log game progress, scores, save the best model,
     and optionally render a game every N games.
     """
-    def __init__(self, render_freq=200, verbose=0):
+    def __init__(self, render_freq=1000, verbose=0):
         super().__init__(verbose)
         self.game_count = 0
         self.record = 0
