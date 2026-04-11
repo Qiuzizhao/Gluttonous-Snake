@@ -16,56 +16,66 @@ class Agent:
         self.gamma = 0.9 # 折扣因子
         self.memory = deque(maxlen=MAX_MEMORY) # 经验回放池
         
-        # 11 维输入，256 隐藏层，3 维输出（直走，右转，左转）
-        self.model = LinearQNet(11, 256, 3)
+        # 28 维输入 (8个方向 * 3个特征 + 4个方向)，256 隐藏层，3 维输出（直走，右转，左转）
+        self.model = LinearQNet(28, 256, 3)
         self.trainer = QTrainer(self.model, lr=LR, gamma=self.gamma)
 
     def get_state(self, game):
         head = game.snake.head
-        point_l = (head.row, head.col - 1)
-        point_r = (head.row, head.col + 1)
-        point_u = (head.row - 1, head.col)
-        point_d = (head.row + 1, head.col)
         
+        # 8个方向: 上, 下, 左, 右, 左上, 右上, 左下, 右下
+        directions = [
+            (-1, 0), (1, 0), (0, -1), (0, 1),
+            (-1, -1), (-1, 1), (1, -1), (1, 1)
+        ]
+        
+        state = []
+        
+        # 对于每个方向，发射射线探测距离
+        for d_row, d_col in directions:
+            dist_to_wall = 0
+            dist_to_body = 0
+            has_food = 0
+            
+            cur_row = head.row
+            cur_col = head.col
+            step = 1
+            
+            while True:
+                cur_row += d_row
+                cur_col += d_col
+                
+                # 检测是否碰到墙壁
+                if cur_col < 0 or cur_row < 0 or cur_col >= game.settings.COL or cur_row >= game.settings.ROW:
+                    dist_to_wall = 1.0 / step
+                    break
+                
+                # 检测是否碰到身体
+                if dist_to_body == 0:
+                    for cell in game.snake.body:
+                        if cur_row == cell.row and cur_col == cell.col:
+                            dist_to_body = 1.0 / step
+                            break
+                            
+                # 检测食物
+                if has_food == 0 and len(game.granary) > 0:
+                    food = game.granary.sprites()[0]
+                    if cur_row == food.row and cur_col == food.col:
+                        has_food = 1
+                
+                step += 1
+                
+            state.extend([dist_to_wall, dist_to_body, has_food])
+            
+        # 添加当前移动方向的 One-hot 编码
         dir_l = game.direction == Direction.LEFT
         dir_r = game.direction == Direction.RIGHT
         dir_u = game.direction == Direction.UP
         dir_d = game.direction == Direction.DOWN
+        
+        state.extend([dir_l, dir_r, dir_u, dir_d])
 
-        state = [
-            # Danger straight
-            (dir_r and game.is_collision(point_r[0], point_r[1])) or 
-            (dir_l and game.is_collision(point_l[0], point_l[1])) or 
-            (dir_u and game.is_collision(point_u[0], point_u[1])) or 
-            (dir_d and game.is_collision(point_d[0], point_d[1])),
-
-            # Danger right
-            (dir_u and game.is_collision(point_r[0], point_r[1])) or 
-            (dir_d and game.is_collision(point_l[0], point_l[1])) or 
-            (dir_l and game.is_collision(point_u[0], point_u[1])) or 
-            (dir_r and game.is_collision(point_d[0], point_d[1])),
-
-            # Danger left
-            (dir_d and game.is_collision(point_r[0], point_r[1])) or 
-            (dir_u and game.is_collision(point_l[0], point_l[1])) or 
-            (dir_r and game.is_collision(point_u[0], point_u[1])) or 
-            (dir_l and game.is_collision(point_d[0], point_d[1])),
-            
-            # Move direction
-            dir_l,
-            dir_r,
-            dir_u,
-            dir_d,
-            
-            # Food location
-            # Note: The first food in granary is considered target
-            game.granary.sprites()[0].col < game.snake.head.col if len(game.granary) > 0 else False,  # food left
-            game.granary.sprites()[0].col > game.snake.head.col if len(game.granary) > 0 else False,  # food right
-            game.granary.sprites()[0].row < game.snake.head.row if len(game.granary) > 0 else False,  # food up
-            game.granary.sprites()[0].row > game.snake.head.row if len(game.granary) > 0 else False   # food down
-            ]
-
-        return np.array(state, dtype=int)
+        return np.array(state, dtype=np.float32)
 
     def remember(self, state, action, reward, next_state, done):
         self.memory.append((state, action, reward, next_state, done))

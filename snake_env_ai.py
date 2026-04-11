@@ -102,10 +102,16 @@ class SnakeAIEnv:
         elif self.direction == Direction.RIGHT:
             self.snake.direction = 'right'
 
+        # 获取移动前的食物距离
+        dist_before = self._get_distance_to_food()
+
         # 3. 移动蛇并检查是否吃食物
         self._check_eat_food()
         self.snake.move_snake(self.is_eat)
         self.snake.update()
+        
+        # 获取移动后的食物距离
+        dist_after = self._get_distance_to_food()
         
         # 4. 检查碰撞或超时
         reward = 0
@@ -121,6 +127,12 @@ class SnakeAIEnv:
             # 吃到食物，重新渲染分数
             self.score_board.prep_score()
             self.score_board.check_high_score()
+        else:
+            # 增加密集奖励：靠近食物给予正奖励，远离给予负奖励
+            if dist_after < dist_before:
+                reward = 1
+            else:
+                reward = -1
             
         # 6. 渲染画面
         if self.render_mode:
@@ -128,6 +140,14 @@ class SnakeAIEnv:
             self.clock.tick(100) # AI模式下可稍微加速
 
         return self._get_state(), reward, game_over, self.stats.score
+
+    def _get_distance_to_food(self):
+        '''计算蛇头到第一个食物的曼哈顿距离'''
+        if len(self.granary) > 0:
+            food = self.granary.sprites()[0]
+            head = self.snake.head
+            return abs(head.col - food.col) + abs(head.row - food.row)
+        return 0
 
     def _move(self, action):
         # [straight, right, left]
