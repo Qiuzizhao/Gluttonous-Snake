@@ -55,7 +55,9 @@ def train(render_mode=False):
 
             if score > record:
                 record = score
-                agent.model.save()
+                # 模型命名包含当前轮数与分数，例如: model_game100_score15.pth
+                model_filename = f"model_game{agent.n_games}_score{score}.pth"
+                agent.model.save(file_name=model_filename)
 
             print('Game', agent.n_games, 'Score', score, 'Record:', record)
 

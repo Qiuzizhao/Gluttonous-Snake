@@ -14,12 +14,27 @@ def play():
     
     # 3. 初始化代理并加载最佳模型权重
     agent = Agent()
-    model_path = os.path.join('./model', 'model.pth')
+    model_folder = './model'
     
-    if os.path.exists(model_path):
-        print(f"Loading best model from {model_path}...")
+    best_model_path = None
+    if os.path.exists(model_folder):
+        models = [f for f in os.listdir(model_folder) if f.startswith('model_game') and f.endswith('.pth')]
+        if models:
+            # 根据文件名中的 score 提取最高分的模型
+            # 文件名格式如: model_game100_score15.pth
+            def get_score(filename):
+                try:
+                    return int(filename.split('_score')[1].split('.pth')[0])
+                except:
+                    return -1
+                    
+            best_model_file = max(models, key=get_score)
+            best_model_path = os.path.join(model_folder, best_model_file)
+
+    if best_model_path and os.path.exists(best_model_path):
+        print(f"Loading best model from {best_model_path}...")
         # 加载权重到模型中，并设置为评估模式
-        agent.model.load_state_dict(torch.load(model_path, map_location=device))
+        agent.model.load_state_dict(torch.load(best_model_path, map_location=device))
         agent.model.eval()
     else:
         print("No saved model found! The AI will play randomly.")
