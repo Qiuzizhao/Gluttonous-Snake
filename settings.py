@@ -27,7 +27,7 @@ class Settings:
         #蛇设置
         self.snake_body_color = (200, 200, 200)  #蛇身颜色，默认淡灰
         self.snake_head_color = (0, 128,128)  #蛇头颜色，默认浅蓝
-        self.snake_init_length = 3  #蛇身的初始长度
+        self.snake_init_length = 4  #蛇身的初始长度 (加蛇头总长度为5)
         self.snake_init_pos = (int(self.ROW / 2), int(self.COL / 2))  #蛇头的初始位置
         self.snake_init_direction = 'left'  #初始运动方向，默认为左
 
