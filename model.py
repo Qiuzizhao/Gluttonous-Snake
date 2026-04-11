@@ -4,6 +4,9 @@ import torch.optim as optim
 import torch.nn.functional as F
 import os
 
+# 性能优化指南：启用 Tensor Cores 计算以提升 RTX 40 系显卡性能
+torch.set_float32_matmul_precision('high')
+
 # 自动检测并使用 CUDA 硬件加速
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -15,6 +18,9 @@ class LinearQNet(nn.Module):
         
         # 将模型加载到 device 上
         self.to(device)
+        
+        # 性能优化指南：启用 cuDNN 自动调谐器 (对于卷积网络或具有底层优化的算子)
+        torch.backends.cudnn.benchmark = True
         
         # 可选：如果环境支持 torch.compile (PyTorch >= 2.0)，且在 Linux 或 Windows 的新版本上
         # 可以尝试编译模型加速前向和反向传播
