@@ -1,30 +1,26 @@
 import os
-import torch
-from snake_env_ai import SnakeAIEnv
-from agent import Agent
-from model import LinearQNet, device
 import pygame
+from stable_baselines3 import DQN
+from snake_env_ai import SnakeAIEnv
+from train import SnakeCNN # Need to import the custom CNN extractor to load the model correctly
 
 def play():
-    # 1. 初始化环境（强制开启 UI 渲染）
-    env = SnakeAIEnv(render_mode=True)
+    # 1. Initialize environment with UI rendering
+    env = SnakeAIEnv(render_mode="human")
     
-    # 2. 降低游戏帧率，让人眼能看清 AI 的操作
+    # 2. Lower FPS to see AI actions clearly
     env.settings.fps = 10 
     
-    # 3. 初始化代理并加载最佳模型权重
-    agent = Agent()
     model_folder = './model'
-    
     best_model_path = None
+    
     if os.path.exists(model_folder):
-        models = [f for f in os.listdir(model_folder) if f.startswith('model_game') and f.endswith('.pth')]
+        models = [f for f in os.listdir(model_folder) if f.startswith('model_game') and f.endswith('.zip')]
         if models:
-            # 根据文件名中的 score 提取最高分的模型
-            # 文件名格式如: model_game100_score15.pth
+            # Extract score from filename, e.g., model_game100_score15.zip
             def get_score(filename):
                 try:
-                    return int(filename.split('_score')[1].split('.pth')[0])
+                    return int(filename.split('_score')[1].split('.zip')[0])
                 except:
                     return -1
                     
@@ -33,41 +29,37 @@ def play():
 
     if best_model_path and os.path.exists(best_model_path):
         print(f"Loading best model from {best_model_path}...")
-        # 加载权重到模型中，并设置为评估模式
-        agent.model.load_state_dict(torch.load(best_model_path, map_location=device))
-        agent.model.eval()
+        # Load the SB3 model
+        model = DQN.load(best_model_path, env=env)
     else:
         print("No saved model found! The AI will play randomly.")
+        model = None
 
-    # 4. 强制关闭探索策略（epsilon = 0），让 AI 完全依赖学到的模型预测
-    agent.epsilon = 0
-    
     print("AI is now playing...")
     
+    obs, info = env.reset()
+    
     while True:
-        # 获取当前状态
-        state = agent.get_state(env)
-        
-        # 将状态转为 tensor 并获取模型的动作预测
-        state_tensor = torch.tensor(state, dtype=torch.float).to(device)
-        prediction = agent.model(state_tensor)
-        
-        # 选择预测值最大的动作
-        move = torch.argmax(prediction).item()
-        final_move = [0, 0, 0]
-        final_move[move] = 1
+        if model is not None:
+            # deterministic=True ensures it exploits the learned policy completely
+            action, _states = model.predict(obs, deterministic=True)
+            # SB3 returns numpy array or scalar. Ensure it's int
+            action = int(action)
+        else:
+            action = env.action_space.sample()
 
-        # 执行动作
-        _, _, done, score = env.step(final_move)
+        # Step the environment
+        obs, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
         
-        # 控制显示速度
+        # Control display speed
         env.clock.tick(env.settings.fps)
 
         if done:
+            score = info.get('score', 0)
             print(f"Game Over! Final Score: {score}")
-            # 等待 2 秒后重新开始下一局
             pygame.time.wait(2000)
-            env.reset()
+            obs, info = env.reset()
 
 if __name__ == '__main__':
     play()

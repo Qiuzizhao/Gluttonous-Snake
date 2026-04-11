@@ -1,5 +1,8 @@
 import pygame
 import random
+import numpy as np
+import gymnasium as gym
+from gymnasium import spaces
 from settings import Settings
 from game_stats import GameStats
 from scoreboard import Scoreboard
@@ -14,21 +17,35 @@ class Direction(Enum):
     UP = 3
     DOWN = 4
 
-class SnakeAIEnv:
-    '''用于 AI 强化学习训练的贪吃蛇环境封装'''
+class SnakeAIEnv(gym.Env):
+    '''用于 AI 强化学习训练的贪吃蛇环境封装 (兼容 Stable-Baselines3)'''
+    
+    metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 100}
 
-    def __init__(self, render_mode=False):
+    def __init__(self, render_mode=None):
         '''初始化环境'''
+        super().__init__()
         pygame.init()
         self.settings = Settings()
         self.render_mode = render_mode
         
-        # 视情况开启 UI 渲染
-        if self.render_mode:
+        # 动作空间：0=直走, 1=右转, 2=左转
+        self.action_space = spaces.Discrete(3)
+        
+        # 状态空间：多通道 2D 图像用于 CNN
+        # 通道：0=蛇头, 1=蛇身, 2=食物
+        self.grid_width = self.settings.COL
+        self.grid_height = self.settings.ROW
+        self.observation_space = spaces.Box(
+            low=0, high=255, 
+            shape=(3, self.grid_height, self.grid_width), 
+            dtype=np.uint8
+        )
+        
+        if self.render_mode == "human":
             self.screen = pygame.display.set_mode(self.settings.screen_size)
-            pygame.display.set_caption("Gluttonous Snake AI")
+            pygame.display.set_caption("Gluttonous Snake AI - CNN")
         else:
-            # 在不渲染模式下，可以创建一个隐藏的 surface 避免报错
             self.screen = pygame.Surface(self.settings.screen_size)
 
         self.stats = GameStats(self)
@@ -37,9 +54,6 @@ class SnakeAIEnv:
         self.granary = pygame.sprite.Group()
         self.clock = pygame.time.Clock()
         
-        # 将原始左/右/上/下映射到 Enum
-        self._map_direction(self.settings.snake_init_direction)
-
         self.reset()
 
     def _map_direction(self, dir_str):
@@ -52,8 +66,10 @@ class SnakeAIEnv:
         elif dir_str == 'down':
             self.direction = Direction.DOWN
 
-    def reset(self):
-        '''重置环境状态'''
+    def reset(self, seed=None, options=None):
+        '''重置环境状态 (SB3 规范)'''
+        super().reset(seed=seed)
+        
         self.stats.reset_stats()
         self.stats.game_active = True
         
@@ -66,7 +82,7 @@ class SnakeAIEnv:
         self.frame_iteration = 0
         self.is_eat = False
         
-        return self._get_state()
+        return self._get_state(), {}
 
     def _creat_granary(self):
         is_not_full = len(self.granary) < self.settings.food_number
@@ -77,20 +93,23 @@ class SnakeAIEnv:
 
     def step(self, action):
         '''
-        执行动作并返回结果
-        action: [直走, 右转, 左转]
+        执行动作并返回结果 (SB3 规范)
+        action: 0=直走, 1=右转, 2=左转
         '''
         self.frame_iteration += 1
         
         # 1. 处理退出事件 (只在渲染模式下)
-        if self.render_mode:
+        if self.render_mode == "human":
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     pygame.quit()
                     quit()
 
         # 2. 根据动作决定新方向
-        self._move(action)
+        # SB3 的 action 是单个整数，将其转为 [0,0,0] 的形式
+        act_arr = [0, 0, 0]
+        act_arr[action] = 1
+        self._move(act_arr)
         
         # 同步方向给蛇对象
         if self.direction == Direction.UP:
@@ -115,11 +134,13 @@ class SnakeAIEnv:
         
         # 4. 检查碰撞或超时
         reward = 0
-        game_over = False
+        terminated = False
+        truncated = False
+        
         if self._check_snake_hit() or self.frame_iteration > 100 * len(self.snake.body):
-            game_over = True
+            terminated = True
             reward = -10
-            return self._get_state(), reward, game_over, self.stats.score
+            return self._get_state(), reward, terminated, truncated, {"score": self.stats.score}
 
         # 5. 计算奖励
         if self.is_eat:
@@ -135,11 +156,11 @@ class SnakeAIEnv:
                 reward = -1
             
         # 6. 渲染画面
-        if self.render_mode:
+        if self.render_mode == "human":
             self._update_screen()
             self.clock.tick(100) # AI模式下可稍微加速
 
-        return self._get_state(), reward, game_over, self.stats.score
+        return self._get_state(), reward, terminated, truncated, {"score": self.stats.score}
 
     def _get_distance_to_food(self):
         '''计算蛇头到第一个食物的曼哈顿距离'''
@@ -207,5 +228,23 @@ class SnakeAIEnv:
         pygame.display.flip()
 
     def _get_state(self):
-        '''状态获取将在 Agent 中实现，这里可以保留占位或留给 Agent 调用'''
-        pass
+        '''生成 3 通道的 2D 状态矩阵用于 CNN'''
+        state = np.zeros((3, self.grid_height, self.grid_width), dtype=np.uint8)
+        
+        # 通道 0: 蛇头
+        head_r = self.snake.head.row
+        head_c = self.snake.head.col
+        if 0 <= head_r < self.grid_height and 0 <= head_c < self.grid_width:
+            state[0, head_r, head_c] = 255
+            
+        # 通道 1: 蛇身
+        for cell in self.snake.body:
+            if 0 <= cell.row < self.grid_height and 0 <= cell.col < self.grid_width:
+                state[1, cell.row, cell.col] = 255
+                
+        # 通道 2: 食物
+        for food in self.granary.sprites():
+            if 0 <= food.row < self.grid_height and 0 <= food.col < self.grid_width:
+                state[2, food.row, food.col] = 255
+                
+        return state

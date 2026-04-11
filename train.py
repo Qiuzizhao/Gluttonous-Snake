@@ -1,100 +1,140 @@
 import os
-import torch
-import argparse
 import time
-from torch.utils.tensorboard import SummaryWriter
+import argparse
+import gymnasium as gym
+import torch as th
+from torch import nn
+from stable_baselines3 import DQN
+from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
 
 from snake_env_ai import SnakeAIEnv
-from agent import Agent
-from model import device
+
+class SnakeCNN(BaseFeaturesExtractor):
+    """
+    Custom CNN feature extractor for the Snake 30x40 grid observation space.
+    """
+    def __init__(self, observation_space: gym.spaces.Box, features_dim: int = 256):
+        super().__init__(observation_space, features_dim)
+        n_input_channels = observation_space.shape[0]
+        self.cnn = nn.Sequential(
+            nn.Conv2d(n_input_channels, 32, kernel_size=3, stride=1, padding=1),
+            nn.ReLU(),
+            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+            nn.Conv2d(64, 64, kernel_size=3, stride=2, padding=1),
+            nn.ReLU(),
+            nn.Flatten(),
+        )
+
+        with th.no_grad():
+            # Compute shape by doing one forward pass
+            n_flatten = self.cnn(
+                th.as_tensor(observation_space.sample()[None]).float()
+            ).shape[1]
+
+        self.linear = nn.Sequential(nn.Linear(n_flatten, features_dim), nn.ReLU())
+
+    def forward(self, observations: th.Tensor) -> th.Tensor:
+        return self.linear(self.cnn(observations))
+
+class SnakeCallback(BaseCallback):
+    """
+    Custom callback to log game progress, scores, and save the best model.
+    """
+    def __init__(self, verbose=0):
+        super().__init__(verbose)
+        self.game_count = 0
+        self.record = 0
+        self.start_time = time.time()
+        self.game_start_time = time.time()
+
+    def _on_step(self) -> bool:
+        # Check if an episode ended
+        for idx, done in enumerate(self.locals.get("dones")):
+            if done:
+                self.game_count += 1
+                
+                # Get the score from the info dict
+                info = self.locals.get("infos")[idx]
+                score = info.get("score", 0)
+                
+                if score > self.record:
+                    self.record = score
+                    model_filename = f"model/model_game{self.game_count}_score{score}.zip"
+                    if not os.path.exists("model"):
+                        os.makedirs("model")
+                    self.model.save(model_filename)
+                
+                current_time = time.time()
+                total_time = current_time - self.start_time
+                game_time = current_time - self.game_start_time
+                
+                total_m, total_s = divmod(int(total_time), 60)
+                total_h, total_m = divmod(total_m, 60)
+                
+                print(f"Game {self.game_count} | Score: {score} | Record: {self.record} | "
+                      f"Game Time: {game_time:.2f}s | "
+                      f"Total Time: {total_h:02d}h {total_m:02d}m {total_s:02d}s")
+                      
+                # Add custom metrics to TensorBoard
+                self.logger.record("training/score", score)
+                self.logger.record("training/record", self.record)
+                
+                self.game_start_time = time.time()
+                
+        return True
 
 def train(render_mode=False):
-    # 实例化日志记录器 TensorBoard
     log_dir = "runs/snake_ai_training"
-    if not os.path.exists("runs"):
-        os.makedirs("runs")
-    writer = SummaryWriter(log_dir=log_dir)
+    os.makedirs(log_dir, exist_ok=True)
+    os.makedirs("model", exist_ok=True)
 
-    print(f"Starting training on device: {device}")
-    if device.type == 'cuda':
-        print(f"CUDA is available! GPU Name: {torch.cuda.get_device_name(0)}")
+    # 1. Create and wrap the environment
+    # Using Monitor to log standard episode metrics
+    env = SnakeAIEnv(render_mode="human" if render_mode else None)
+    env = Monitor(env)
 
-    record = 0
-    agent = Agent()
-    env = SnakeAIEnv(render_mode=render_mode)
+    # 2. Define custom policy arguments for the CNN feature extractor
+    policy_kwargs = dict(
+        features_extractor_class=SnakeCNN,
+        features_extractor_kwargs=dict(features_dim=256),
+    )
+
+    # 3. Initialize DQN model
+    model = DQN(
+        "CnnPolicy", 
+        env, 
+        policy_kwargs=policy_kwargs,
+        verbose=1,
+        tensorboard_log=log_dir,
+        learning_rate=1e-4,
+        buffer_size=100000,
+        learning_starts=1000,
+        batch_size=64,
+        target_update_interval=1000,
+        train_freq=4,
+        exploration_fraction=0.1,
+        exploration_initial_eps=1.0,
+        exploration_final_eps=0.01,
+        device="cuda"
+    )
     
-    total_score = 0
-    total_loss = 0
-    step_count = 0
+    print("Starting Stable-Baselines3 CNN Training...")
     
-    start_time = time.time()
-    game_start_time = time.time()
-
-    while True:
-        # 1. 获取旧状态
-        state_old = agent.get_state(env)
-
-        # 2. 根据状态获取动作
-        final_move = agent.get_action(state_old)
-
-        # 3. 执行动作，获取新状态与奖励
-        _, reward, done, score = env.step(final_move)
-        state_new = agent.get_state(env)
-
-        # 4. 训练短期记忆
-        loss = agent.train_short_memory(state_old, final_move, reward, state_new, done)
-        total_loss += loss
-        step_count += 1
-
-        # 5. 存入经验回放池
-        agent.remember(state_old, final_move, reward, state_new, done)
-
-        if done:
-            # 重置环境，开始新一轮
-            env.reset()
-            agent.n_games += 1
-            
-            # 训练长期记忆
-            agent.train_long_memory()
-
-            if score > record:
-                record = score
-                # 模型命名包含当前轮数与分数，例如: model_game100_score15.pth
-                model_filename = f"model_game{agent.n_games}_score{score}.pth"
-                agent.model.save(file_name=model_filename)
-
-            current_time = time.time()
-            total_time_elapsed = current_time - start_time
-            game_time_elapsed = current_time - game_start_time
-            
-            # 格式化时间输出
-            total_m, total_s = divmod(int(total_time_elapsed), 60)
-            total_h, total_m = divmod(total_m, 60)
-            
-            print(f"Game {agent.n_games} | Score: {score} | Record: {record} | "
-                  f"Game Time: {game_time_elapsed:.2f}s | "
-                  f"Total Time: {total_h:02d}h {total_m:02d}m {total_s:02d}s")
-                  
-            # 重置本局开始时间
-            game_start_time = time.time()
-
-            # --- TensorBoard 写入 ---
-            avg_score = total_score / agent.n_games
-            total_score += score
-            avg_loss = total_loss / step_count
-
-            # 写入标量数据，以便在 Dashboard 中绘制折线图
-            writer.add_scalar('Training/Score', score, agent.n_games)
-            writer.add_scalar('Training/Average_Score', avg_score, agent.n_games)
-            writer.add_scalar('Training/Record', record, agent.n_games)
-            writer.add_scalar('Training/Loss', avg_loss, agent.n_games)
-            
-            # 写入完毕后重置 loss 计算器
-            total_loss = 0
-            step_count = 0
+    # 4. Train the model
+    callback = SnakeCallback()
+    try:
+        model.learn(total_timesteps=10_000_000, callback=callback, log_interval=4)
+    except KeyboardInterrupt:
+        print("\nTraining manually interrupted.")
+    finally:
+        model.save("model/dqn_snake_final")
+        print("Final model saved to 'model/dqn_snake_final.zip'")
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Train Snake AI')
+    parser = argparse.ArgumentParser(description='Train Snake AI with CNN (Stable-Baselines3)')
     parser.add_argument('--render', action='store_true', help='Turn on Pygame UI rendering')
     args = parser.parse_args()
 
