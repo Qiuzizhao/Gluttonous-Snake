@@ -1,43 +1,89 @@
-# 🐍 贪吃蛇大作战 (Gluttonous Snake) 🍎
+# Gluttonous Snake RL (MaskablePPO + CNN)
 
-欢迎来到这个充满童年回忆的经典游戏——**贪吃蛇**！本项目是一个基于 Python 编写的轻量级、超有趣的贪吃蛇小游戏。不仅还原了原汁原味的经典玩法，还加入了一些有趣的小创新哦！🎮
+本项目严格按照 [RL_Strategy.md](./RL_Strategy.md) 实现贪吃蛇强化学习训练与复现，核心为：
 
-## 📖 项目简介
-这是一个适合用来放松心情或者学习 Python 游戏开发的开源小项目。玩家需要控制一条不断变长的小蛇，在屏幕上疯狂吞噬食物（🍎），同时要小心不要撞到墙壁或者咬到自己胖胖的身体！
+- 算法：`sb3-contrib` 的 `MaskablePPO`
+- 策略网络：`CnnPolicy`（Nature CNN）
+- 状态表示：`84x84x3` RGB（HWC）
+- 动作空间：4 个离散方向 + 动作掩码
+- 奖励机制：通关奖励 / 动态死亡惩罚 / 吃食奖励 / 距离引导奖励
 
-## ✨ 主要功能 (Features)
-- **经典操控**：支持键盘的 `W/A/S/D` 和 `↑/↓/←/→` 方向键控制，丝滑转向！🕹️
-- **鼠标操控（隐藏彩蛋）**：支持通过鼠标移动来指挥小蛇，带来不一样的操作体验！🖱️
-- **计分系统**：实时记录当前得分，并会保存你的历史最高分，快来挑战自己的极限吧！🏆
-- **多食物机制**：屏幕上会同时出现多个食物（默认3个），吃货的快乐加倍！🍔🍟🍕
-- **友好的 UI 界面**：包含游戏开始按钮（Play）和清晰的得分面板。
+## 目录结构
 
-## 🛠️ 技术栈 (Tech Stack)
-- **编程语言**：Python 3.x 🐍
-- **核心库**：`pygame` (用于图形渲染、事件处理和游戏主循环) 🎨
+- `snake_env_ai.py`：训练环境（动作掩码、状态构造、奖励计算）
+- `train.py`：训练主脚本（向量化采样、超参数、保存与日志）
+- `train_cnn.py`：文档对应入口（调用 `train()`）
+- `play.py`：加载模型进行可视化演示
+- `main.py`：手动游玩入口
+- `tests/`：单元测试与集成测试
+- `benchmarks/benchmark_env.py`：性能基准脚本
+- `reports/performance_benchmark.md`：性能报告输出文件
+- `.github/workflows/ci.yml`：CI 流水线
 
-## 📁 项目结构 (Project Structure)
-本项目代码结构清晰，采用了面向对象的设计思想，模块化管理：
+## 环境准备
 
-- `main.py` 🚀: 游戏的主入口文件，负责初始化游戏并运行主循环。
-- `Gluttonous_Snake.py` 🐍: 定义了小蛇的属性（头、身体、方向）和行为（移动、转向）。
-- `food.py` 🍎: 定义了食物的生成规则和绘制。
-- `cell.py` 🔲: 构成小蛇身体和食物的基础单元格类。
-- `settings.py` ⚙️: 游戏的全局配置文件（如屏幕大小、颜色、帧率、初始长度等）。
-- `game_stats.py` 📊: 管理游戏的统计信息（如游戏活动状态、得分等）。
-- `scoreboard.py` 💯: 负责在屏幕上绘制当前得分和最高分。
-- `button.py` 🔘: 实现游戏界面中的可点击按钮（如 Play 按钮）。
+```bash
+pip install -r requirements.txt
+```
 
-## 🚀 如何运行 (How to Run)
+## 运行方式
 
-1. 确保你的电脑上安装了 Python 3。
-2. 安装依赖库 `pygame`：
-   ```bash
-   pip install pygame
-   ```
-3. 运行主程序即可开始游戏：
-   ```bash
-   python main.py
-   ```
+### 1) 手动游玩
 
-快来体验这款经典又好玩的贪吃蛇游戏吧！祝你玩得开心！🎉
+```bash
+python main.py
+```
+
+### 2) 训练（文档默认配置）
+
+```bash
+python train_cnn.py
+```
+
+或使用可覆盖参数：
+
+```bash
+python train.py --total-timesteps 1000000 --n-envs 8 --device cpu
+```
+
+### 3) 模型演示
+
+```bash
+python play.py
+```
+
+## 测试
+
+```bash
+pytest -q
+```
+
+测试内容包括：
+
+- 观察空间维度与类型校验（`84x84x3`, `uint8`）
+- 动作掩码规则校验（禁止掉头 + 预判死亡）
+- 奖励机制关键路径校验（距离奖励与吃食奖励）
+- 步数上限终止规则校验（`grid_size * 4`）
+- 训练最小冒烟集成测试（模型可正常训练并保存）
+
+## 性能基准
+
+执行：
+
+```bash
+python benchmarks/benchmark_env.py --episodes 20 --max-steps 500
+```
+
+输出：
+
+- 报告文件：`reports/performance_benchmark.md`
+- 指标：总步数、耗时、`steps/sec`
+
+## CI
+
+GitHub Actions 在每次 `push / pull_request` 时自动执行：
+
+1. 安装依赖
+2. 运行 `pytest -q`
+
+工作流文件见：`.github/workflows/ci.yml`

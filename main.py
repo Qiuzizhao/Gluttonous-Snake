@@ -50,6 +50,7 @@ class GluttonousSnake:
         clock = pygame.time.Clock()
 
         while True:
+            self.direction_changed_this_frame = False
             self._check_events()
 
             if self.stats.game_active:
@@ -108,36 +109,54 @@ class GluttonousSnake:
         '''在玩家单击 Play 按钮时开始新游戏'''
         button_clicked = self.play_button.rect.collidepoint(mouse_pos)
         if button_clicked and not self.stats.game_active:
-            #重置游戏统计信息
-            self.stats.reset_stats()
-            self.stats.game_active = True
-            self.score_board.prep_score()
+            self._start_new_game()
 
-            #清空食物
-            self.granary.empty()
-            #生成新的食物
-            self._creat_granary()
+    def _start_new_game(self):
+        '''重置并开始新游戏'''
+        #重置游戏统计信息
+        self.stats.reset_stats()
+        self.stats.game_active = True
+        self.score_board.prep_score()
 
-            #重置蛇
-            self.snake.initial_snake()
+        #清空食物
+        self.granary.empty()
+        #生成新的食物
+        self._creat_granary()
 
-            #隐藏鼠标光标
-            pygame.mouse.set_visible(False)
+        #重置蛇
+        self.snake.initial_snake()
+
+        #隐藏鼠标光标
+        pygame.mouse.set_visible(False)
 
     def _check_keydown_events(self, event):
         '''响应按键'''
+        if not self.stats.game_active:
+            if event.key == pygame.K_SPACE or event.key == pygame.K_RETURN:
+                self._start_new_game()
+            return
+
+        if getattr(self, 'direction_changed_this_frame', False):
+            return
+
+        new_direction = self.snake.direction
+
         if event.key == pygame.K_UP or event.key == pygame.K_w:
             if not self.snake.direction == 'down':
-                self.snake.direction = 'up'
+                new_direction = 'up'
         elif event.key == pygame.K_DOWN or event.key == pygame.K_s:
             if not self.snake.direction == 'up':
-                self.snake.direction = 'down'
+                new_direction = 'down'
         elif event.key == pygame.K_LEFT or event.key == pygame.K_a:
             if not self.snake.direction == 'right':
-                self.snake.direction = 'left'
+                new_direction = 'left'
         elif event.key == pygame.K_RIGHT or event.key == pygame.K_d:
             if not self.snake.direction == 'left':
-                self.snake.direction = 'right'
+                new_direction = 'right'
+
+        if new_direction != self.snake.direction:
+            self.snake.direction = new_direction
+            self.direction_changed_this_frame = True
 
     def _creat_granary(self):
         '''创建食物，并将其加入编组 granary 中'''

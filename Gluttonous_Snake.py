@@ -24,9 +24,10 @@ class Snake:
         #定义蛇头,初始位置在屏幕中间
         self.center_snake()
 
-        #定义蛇身
+        # 定义蛇身：settings.snake_init_length 是总长度，因此身体长度为总长度-1
         self.body = []
-        for i in range(self.settings.snake_init_length):
+        body_len = max(0, self.settings.snake_init_length - 1)
+        for i in range(body_len):
             temp = Cell(self.head.row, self.head.col + i + 1, self.gs_game)
             self.body.append(temp)
             

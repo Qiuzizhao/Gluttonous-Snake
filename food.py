@@ -21,8 +21,8 @@ class Food(Sprite):
         #判断食物是否生成在蛇上
         while True:
 
-            self.row = random.randint(1, self.settings.ROW - 2)
-            self.col = random.randint(1, self.settings.COL - 2)
+            self.row = random.randint(0, self.settings.ROW - 1)
+            self.col = random.randint(0, self.settings.COL - 1)
 
             is_collision = False
             #判断是否在蛇头
