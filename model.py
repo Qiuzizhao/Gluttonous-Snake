@@ -15,6 +15,14 @@ class LinearQNet(nn.Module):
         
         # 将模型加载到 device 上
         self.to(device)
+        
+        # 可选：如果环境支持 torch.compile (PyTorch >= 2.0)，且在 Linux 或 Windows 的新版本上
+        # 可以尝试编译模型加速前向和反向传播
+        try:
+            self = torch.compile(self)
+            print("Model compiled with torch.compile() for faster training!")
+        except:
+            pass
 
     def forward(self, x):
         x = F.relu(self.linear1(x))
@@ -62,15 +70,20 @@ class QTrainer:
         # 1. 预测当前状态的 Q 值
         pred = self.model(state)
 
-        # 2. 计算目标 Q 值
+        # 2. 计算目标 Q 值 (全部在 GPU 上进行张量操作)
         target = pred.clone()
+        
+        # 预测下一步的所有 Q 值
+        with torch.no_grad():
+            next_pred = self.model(next_state)
+            max_next_pred = torch.max(next_pred, dim=1)[0]
+
         for idx in range(len(done)):
             Q_new = reward[idx]
             if not done[idx]:
-                # Q_new = reward + gamma * max(next_predicted_Q)
-                Q_new = reward[idx] + self.gamma * torch.max(self.model(next_state[idx]))
+                Q_new = reward[idx] + self.gamma * max_next_pred[idx]
             
-            target[idx][torch.argmax(action[idx]).item()] = Q_new
+            target[idx, torch.argmax(action[idx])] = Q_new
             
         # 3. 梯度下降
         self.optimizer.zero_grad()
