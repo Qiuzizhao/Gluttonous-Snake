@@ -78,7 +78,14 @@ class Agent:
         return np.array(state, dtype=np.float32)
 
     def remember(self, state, action, reward, next_state, done):
-        self.memory.append((state, action, reward, next_state, done))
+        # 在这里直接将数据转换为 Tensor 并移动到 device，避免在 batch 训练时重复转换
+        state_t = torch.tensor(state, dtype=torch.float32, device=device)
+        action_t = torch.tensor(action, dtype=torch.long, device=device)
+        reward_t = torch.tensor([reward], dtype=torch.float32, device=device)
+        next_state_t = torch.tensor(next_state, dtype=torch.float32, device=device)
+        done_t = torch.tensor([1.0 if done else 0.0], dtype=torch.float32, device=device)
+        
+        self.memory.append((state_t, action_t, reward_t, next_state_t, done_t))
 
     def train_long_memory(self):
         if len(self.memory) > BATCH_SIZE:
@@ -86,12 +93,27 @@ class Agent:
         else:
             mini_sample = self.memory
 
+        # 因为已经是 Tensor 了，直接用 torch.stack 拼接成 batch
         states, actions, rewards, next_states, dones = zip(*mini_sample)
+        
+        states = torch.stack(states)
+        actions = torch.stack(actions)
+        rewards = torch.cat(rewards)
+        next_states = torch.stack(next_states)
+        dones = torch.cat(dones)
+        
         loss = self.trainer.train_step(states, actions, rewards, next_states, dones)
         return loss
 
     def train_short_memory(self, state, action, reward, next_state, done):
-        loss = self.trainer.train_step(state, action, reward, next_state, done)
+        # 统一转为 Tensor
+        state_t = torch.tensor(state, dtype=torch.float32, device=device).unsqueeze(0)
+        action_t = torch.tensor(action, dtype=torch.long, device=device).unsqueeze(0)
+        reward_t = torch.tensor([reward], dtype=torch.float32, device=device)
+        next_state_t = torch.tensor(next_state, dtype=torch.float32, device=device).unsqueeze(0)
+        done_t = torch.tensor([1.0 if done else 0.0], dtype=torch.float32, device=device)
+        
+        loss = self.trainer.train_step(state_t, action_t, reward_t, next_state_t, done_t)
         return loss
 
     def get_action(self, state):
