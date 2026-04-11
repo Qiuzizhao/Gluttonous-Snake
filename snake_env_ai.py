@@ -1,6 +1,7 @@
 import pygame
 import random
 import numpy as np
+import math
 import gymnasium as gym
 from gymnasium import spaces
 from settings import Settings
@@ -146,34 +147,51 @@ class SnakeAIEnv(gym.Env):
         # 获取移动后的食物距离
         dist_after = self._get_distance_to_food()
         
-        # 4. 检查碰撞或超时
+        # 4. 初始化奖励参数
         reward = 0
         terminated = False
         truncated = False
         
-        snake_len = len(self.snake.body) + 1
+        # RL_Strategy 参数计算
+        snake_size = len(self.snake.body) + 1
         score = self.stats.score
+        grid_size = self.settings.ROW * self.settings.COL
+        initial_snake_length = 5
+        max_growth = grid_size - initial_snake_length
+        if max_growth <= 0:
+            max_growth = 1 # 防御性编程
         
+        # 胜利条件：蛇填满整个棋盘
+        is_victory = snake_size >= grid_size
+        
+        if is_victory:
+            terminated = True
+            reward = max_growth * 0.1 # 巨额通关奖励
+            return self._get_state(), reward, terminated, truncated, {"score": self.stats.score}
+
         # 检查是否因为长时间未吃到果子而饿死 (改为 500 步)
         starved_to_death = self.steps_without_food > 500
         
         if self._check_snake_hit() or starved_to_death:
             terminated = True
-            # 输掉游戏时扣分也越少 (基础扣分 -10，每得1分少扣 0.5 分，最少扣 1 分)
-            reward = min(-1.0, -10.0 + score * 0.5)
+            # RL_Strategy: 输掉游戏时扣分公式。蛇越长，惩罚越小
+            # - math.pow(max_growth, (grid_size - snake_size) / max_growth) * 0.1
+            power_val = (grid_size - snake_size) / max_growth
+            reward = -math.pow(max_growth, power_val) * 0.1
             return self._get_state(), reward, terminated, truncated, {"score": self.stats.score}
 
         # 5. 计算基础与事件奖励
-        # 额外加扣分：接近果子加分，远离果子扣分。分数为蛇长度的倒数。
+        # 额外加扣分：接近果子加分，远离果子扣分。分数为蛇长度的倒数乘以系数
         if dist_after < dist_before:
-            reward += 1.0 / snake_len
+            reward += (1.0 / snake_size) * 0.1
         elif dist_after > dist_before:
-            reward -= 1.0 / snake_len
+            reward -= (1.0 / snake_size) * 0.1
 
         if self.is_eat:
             self.steps_without_food = 0 # 吃到果子重置饿死计数器
-            # 大幅增加吃果子的强化学习激励分数 (基础 100 分，每得 1 分多加 10 分)
-            reward += 100.0 + score * 10.0
+            # RL_Strategy: 蛇越长，吃到每个果子的奖励越多
+            # 兼容保留原先要求：(snake_size / grid_size) + (100.0 + score * 10.0) 结合在一起作为超强激励
+            reward += (snake_size / grid_size) + 100.0 + score * 10.0
             # 吃到食物，重新渲染分数
             self.score_board.prep_score()
             self.score_board.check_high_score()
