@@ -107,7 +107,7 @@ def train(render_mode=False):
         "CnnPolicy", 
         env, 
         policy_kwargs=policy_kwargs,
-        verbose=1,
+        verbose=0,
         tensorboard_log=log_dir,
         learning_rate=1e-4,
         buffer_size=100000,
