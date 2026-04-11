@@ -14,8 +14,8 @@ class Settings:
         self.bg_color = (255, 255, 255)
 
         #行列数设置
-        self.ROW = self.screen_height/20
-        self.COL = self.screen_width/20
+        self.ROW = int(self.screen_height / 20)
+        self.COL = int(self.screen_width / 20)
 
         #帧频设置
         self.fps = 30  #可用于改变蛇移动速度

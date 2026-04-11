@@ -1,3 +1,4 @@
+import pygame
 from cell import Cell
 
 
@@ -34,11 +35,55 @@ class Snake:
 
     def draw_snake(self):
         '''绘制蛇'''
-        #绘制蛇头
-        self.head.draw_cell(self.settings.snake_head_color)
         #绘制蛇身
-        for i in self.body:
-            i.draw_cell(self.settings.snake_body_color)
+        for cell in reversed(self.body):
+            x = cell.col * cell.cell_width
+            y = cell.row * cell.cell_height
+            rect = pygame.Rect(x + 2, y + 2, cell.cell_width - 4, cell.cell_height - 4)
+            
+            # 使用略微不同的颜色让身体有层次感
+            color = self.settings.snake_body_color
+            pygame.draw.rect(self.screen, color, rect, border_radius=5)
+            
+            # 绘制内层高光，让蛇身有立体感
+            inner_rect = pygame.Rect(x + 4, y + 4, cell.cell_width - 8, cell.cell_height - 8)
+            lighter_color = (min(color[0]+40, 255), min(color[1]+40, 255), min(color[2]+40, 255))
+            pygame.draw.rect(self.screen, lighter_color, inner_rect, border_radius=3)
+            
+        #绘制蛇头
+        head_x = self.head.col * self.head.cell_width
+        head_y = self.head.row * self.head.cell_height
+        head_rect = pygame.Rect(head_x, head_y, self.head.cell_width, self.head.cell_height)
+        pygame.draw.rect(self.screen, self.settings.snake_head_color, head_rect, border_radius=8)
+
+        #画蛇眼睛
+        eye_color = (255, 255, 255) # 白色眼白
+        pupil_color = (0, 0, 0) # 黑色瞳孔
+        
+        cw = self.head.cell_width
+        ch = self.head.cell_height
+        radius = int(cw * 0.15)
+        pupil_radius = int(cw * 0.08)
+        
+        if self.direction == 'up':
+            eye1_pos = (head_x + cw * 0.25, head_y + ch * 0.25)
+            eye2_pos = (head_x + cw * 0.75, head_y + ch * 0.25)
+        elif self.direction == 'down':
+            eye1_pos = (head_x + cw * 0.25, head_y + ch * 0.75)
+            eye2_pos = (head_x + cw * 0.75, head_y + ch * 0.75)
+        elif self.direction == 'left':
+            eye1_pos = (head_x + cw * 0.25, head_y + ch * 0.25)
+            eye2_pos = (head_x + cw * 0.25, head_y + ch * 0.75)
+        else: # right
+            eye1_pos = (head_x + cw * 0.75, head_y + ch * 0.25)
+            eye2_pos = (head_x + cw * 0.75, head_y + ch * 0.75)
+
+        # 眼白
+        pygame.draw.circle(self.screen, eye_color, eye1_pos, radius)
+        pygame.draw.circle(self.screen, eye_color, eye2_pos, radius)
+        # 瞳孔
+        pygame.draw.circle(self.screen, pupil_color, eye1_pos, pupil_radius)
+        pygame.draw.circle(self.screen, pupil_color, eye2_pos, pupil_radius)
             
     def update(self):
         '''根据 direction 移动并调整位置'''
