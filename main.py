@@ -77,7 +77,8 @@ class GluttonousSnake:
 
             elif event.type == pygame.MOUSEMOTION:
                 #鼠标移动控制
-                self._check_mousemotion(event)
+                if self.settings.mouse_control:
+                    self._check_mousemotion(event)
 
     def _check_mousemotion(self, mouse_pos):
         #通过鼠标移动控制小蛇
@@ -187,6 +188,8 @@ class GluttonousSnake:
     def _snake_dead(self):
         '''响应蛇死亡'''
         self.stats.game_active = False
+        self.stats.save_score()
+        self.score_board.prep_high_score() # 更新最高分显示
 
         #恢复显示鼠标光标
         pygame.mouse.set_visible(True)
@@ -203,8 +206,9 @@ class GluttonousSnake:
         #显示得分
         self.score_board.show_score()
 
-        #如果游戏处于非活动状态，就绘制 Play 按钮
+        #如果游戏处于非活动状态，就绘制排行榜和 Play 按钮
         if not self.stats.game_active:
+            self.score_board.show_leaderboard()
             self.play_button.draw_button()
 
         #让最近绘制的屏幕可见

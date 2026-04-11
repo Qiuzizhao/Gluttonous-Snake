@@ -16,9 +16,10 @@ class Button:
         self.text_color = self.settings.button_text_color
         self.font = self.settings.button_font
 
-        #创建按钮的 rect 对象，并使其居中
+        #创建按钮的 rect 对象，并调整位置（放在底部以便给排行榜留出空间）
         self.rect = pygame.Rect(0, 0, self.width, self.height)
-        self.rect.center = self.screen_rect.center
+        self.rect.centerx = self.screen_rect.centerx
+        self.rect.bottom = self.screen_rect.bottom - 50
 
         #按钮的标签只需创建一次
         self._prep_msg(msg)

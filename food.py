@@ -48,5 +48,26 @@ class Food(Sprite):
         self.cell = Cell(self.row, self.col, gs_game)
 
     def draw_food(self):
-        '''在屏幕上绘制食物'''
-        self.cell.draw_cell(self.settings.food_color)
+        '''在屏幕上绘制食物（苹果）'''
+        #计算格子的中心坐标
+        center_x = self.cell.col * self.cell.cell_width + self.cell.cell_width / 2
+        center_y = self.cell.row * self.cell.cell_height + self.cell.cell_height / 2
+        radius = min(self.cell.cell_width, self.cell.cell_height) / 2 - 2
+        
+        # 苹果的红色身体
+        apple_color = (220, 20, 60) # 深红色
+        pygame.draw.circle(self.screen, apple_color, (int(center_x), int(center_y)), int(radius))
+        
+        # 苹果的高光
+        highlight_color = (255, 100, 100)
+        pygame.draw.circle(self.screen, highlight_color, (int(center_x - radius*0.3), int(center_y - radius*0.3)), int(radius*0.3))
+        
+        # 苹果的叶子 (绿色椭圆或多边形)
+        leaf_color = (34, 139, 34) # 森林绿
+        leaf_points = [
+            (center_x, center_y - radius + 2),
+            (center_x + radius * 0.5, center_y - radius - 5),
+            (center_x + radius * 0.8, center_y - radius),
+            (center_x + radius * 0.3, center_y - radius + 5)
+        ]
+        pygame.draw.polygon(self.screen, leaf_color, leaf_points)

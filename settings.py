@@ -31,6 +31,9 @@ class Settings:
         self.snake_init_pos = (int(self.ROW / 2), int(self.COL / 2))  #蛇头的初始位置
         self.snake_init_direction = 'left'  #初始运动方向，默认为左
 
+        #控制设置
+        self.mouse_control = False
+
         #按钮设置
         self.button_width = 200
         self.button_height = 50
