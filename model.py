@@ -73,7 +73,8 @@ class QTrainer:
         target[batch_indices, action_indices] = Q_new
             
         # 3. 梯度下降
-        self.optimizer.zero_grad()
+        # 优化技巧: set_to_none=True 避免内存清零开销，直接释放内存
+        self.optimizer.zero_grad(set_to_none=True)
         loss = self.criterion(target, pred)
         loss.backward()
         self.optimizer.step()

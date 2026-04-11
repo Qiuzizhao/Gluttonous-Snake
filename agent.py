@@ -78,12 +78,13 @@ class Agent:
         return np.array(state, dtype=np.float32)
 
     def remember(self, state, action, reward, next_state, done):
-        # 在这里直接将数据转换为 Tensor 并移动到 device，避免在 batch 训练时重复转换
-        state_t = torch.tensor(state, dtype=torch.float32, device=device)
-        action_t = torch.tensor(action, dtype=torch.long, device=device)
-        reward_t = torch.tensor([reward], dtype=torch.float32, device=device)
-        next_state_t = torch.tensor(next_state, dtype=torch.float32, device=device)
-        done_t = torch.tensor([1.0 if done else 0.0], dtype=torch.float32, device=device)
+        # 在这里直接将数据转换为 Tensor
+        # 优化技巧: pin_memory() 锁页内存，使后续转移到 GPU 的非阻塞 (non-blocking) 传输速度翻倍
+        state_t = torch.tensor(state, dtype=torch.float32).pin_memory().to(device, non_blocking=True)
+        action_t = torch.tensor(action, dtype=torch.long).pin_memory().to(device, non_blocking=True)
+        reward_t = torch.tensor([reward], dtype=torch.float32).pin_memory().to(device, non_blocking=True)
+        next_state_t = torch.tensor(next_state, dtype=torch.float32).pin_memory().to(device, non_blocking=True)
+        done_t = torch.tensor([1.0 if done else 0.0], dtype=torch.float32).pin_memory().to(device, non_blocking=True)
         
         self.memory.append((state_t, action_t, reward_t, next_state_t, done_t))
 
@@ -107,11 +108,11 @@ class Agent:
 
     def train_short_memory(self, state, action, reward, next_state, done):
         # 统一转为 Tensor
-        state_t = torch.tensor(state, dtype=torch.float32, device=device).unsqueeze(0)
-        action_t = torch.tensor(action, dtype=torch.long, device=device).unsqueeze(0)
-        reward_t = torch.tensor([reward], dtype=torch.float32, device=device)
-        next_state_t = torch.tensor(next_state, dtype=torch.float32, device=device).unsqueeze(0)
-        done_t = torch.tensor([1.0 if done else 0.0], dtype=torch.float32, device=device)
+        state_t = torch.tensor(state, dtype=torch.float32).pin_memory().to(device, non_blocking=True).unsqueeze(0)
+        action_t = torch.tensor(action, dtype=torch.long).pin_memory().to(device, non_blocking=True).unsqueeze(0)
+        reward_t = torch.tensor([reward], dtype=torch.float32).pin_memory().to(device, non_blocking=True)
+        next_state_t = torch.tensor(next_state, dtype=torch.float32).pin_memory().to(device, non_blocking=True).unsqueeze(0)
+        done_t = torch.tensor([1.0 if done else 0.0], dtype=torch.float32).pin_memory().to(device, non_blocking=True)
         
         loss = self.trainer.train_step(state_t, action_t, reward_t, next_state_t, done_t)
         return loss
