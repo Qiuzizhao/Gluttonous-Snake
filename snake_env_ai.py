@@ -149,23 +149,29 @@ class SnakeAIEnv(gym.Env):
         terminated = False
         truncated = False
         
+        snake_len = len(self.snake.body) + 1
+        score = self.stats.score
+        
         if self._check_snake_hit() or self.frame_iteration > 100 * len(self.snake.body):
             terminated = True
-            reward = -10
+            # 输掉游戏时扣分也越少 (基础扣分 -10，每得1分少扣 0.5 分，最少扣 1 分)
+            reward = min(-1.0, -10.0 + score * 0.5)
             return self._get_state(), reward, terminated, truncated, {"score": self.stats.score}
 
         # 5. 计算奖励
         if self.is_eat:
-            reward = 10
+            # 蛇越长，吃到每个果子的奖励越多 (基础 10 分，每得 1 分多加 1 分)
+            reward = 10.0 + score
             # 吃到食物，重新渲染分数
             self.score_board.prep_score()
             self.score_board.check_high_score()
         else:
-            # 增加密集奖励：靠近食物给予正奖励，远离给予负奖励
+            # 接近果子加分，远离果子扣分。
+            # 分数为蛇长度的倒数，随蛇的长度增加逐步衰减（游戏后期需要学会绕路）。
             if dist_after < dist_before:
-                reward = 1
+                reward = 1.0 / snake_len
             else:
-                reward = -1
+                reward = -1.0 / snake_len
             
         # 6. 渲染画面
         if self.render_mode == "human":
