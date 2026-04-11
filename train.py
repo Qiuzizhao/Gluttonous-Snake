@@ -64,7 +64,7 @@ class SnakeCallback(BaseCallback):
         print(f"\n--- Starting render episode for Game {self.game_count} ---")
         # 创建一个带有渲染的独立环境用于展示
         render_env = SnakeAIEnv(render_mode="human")
-        render_env.settings.fps = 15 # 降低帧率让人能看清
+        render_env.settings.fps = 60 # 临时调低帧率到 60
         
         obs, _ = render_env.reset()
         done = False
