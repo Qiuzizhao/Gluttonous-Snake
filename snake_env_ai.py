@@ -92,6 +92,7 @@ class SnakeAIEnv(gym.Env):
         self._map_direction(self.settings.snake_init_direction)
         
         self.frame_iteration = 0
+        self.steps_without_food = 0 # 记录连续没吃到果子的步数
         self.is_eat = False
         
         return self._get_state(), {}
@@ -109,6 +110,7 @@ class SnakeAIEnv(gym.Env):
         action: 0=直走, 1=右转, 2=左转
         '''
         self.frame_iteration += 1
+        self.steps_without_food += 1 # 每次 step 增加步数
         
         # 1. 处理退出事件 (只在渲染模式下)
         if self.render_mode == "human":
@@ -152,7 +154,10 @@ class SnakeAIEnv(gym.Env):
         snake_len = len(self.snake.body) + 1
         score = self.stats.score
         
-        if self._check_snake_hit() or self.frame_iteration > 100 * len(self.snake.body):
+        # 检查是否因为长时间未吃到果子而饿死
+        starved_to_death = self.steps_without_food > 1000
+        
+        if self._check_snake_hit() or starved_to_death:
             terminated = True
             # 输掉游戏时扣分也越少 (基础扣分 -10，每得1分少扣 0.5 分，最少扣 1 分)
             reward = min(-1.0, -10.0 + score * 0.5)
@@ -160,6 +165,7 @@ class SnakeAIEnv(gym.Env):
 
         # 5. 计算奖励
         if self.is_eat:
+            self.steps_without_food = 0 # 吃到果子重置饿死计数器
             # 蛇越长，吃到每个果子的奖励越多 (基础 10 分，每得 1 分多加 1 分)
             reward = 10.0 + score
             # 吃到食物，重新渲染分数
