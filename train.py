@@ -74,7 +74,7 @@ class SnakeCallback(BaseCallback):
             import pygame
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
-                    pygame.quit()
+                    pygame.display.quit() # 仅关闭显示窗口，不要 quit() 整个 pygame，否则主环境字体渲染会崩溃
                     return
                     
             # 预测动作（确保传入模型所在的 device）
@@ -89,7 +89,7 @@ class SnakeCallback(BaseCallback):
         print(f"--- Render episode finished. Score: {score} ---\n")
         
         # 清理渲染窗口
-        pygame.quit()
+        pygame.display.quit()
 
     def _on_step(self) -> bool:
         # Check if an episode ended
