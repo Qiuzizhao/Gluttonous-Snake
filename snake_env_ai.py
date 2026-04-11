@@ -166,8 +166,8 @@ class SnakeAIEnv(gym.Env):
         # 5. 计算奖励
         if self.is_eat:
             self.steps_without_food = 0 # 吃到果子重置饿死计数器
-            # 蛇越长，吃到每个果子的奖励越多 (基础 10 分，每得 1 分多加 1 分)
-            reward = 10.0 + score
+            # 大幅增加吃果子的强化学习激励分数 (基础 100 分，每得 1 分多加 10 分)
+            reward = 100.0 + score * 10.0
             # 吃到食物，重新渲染分数
             self.score_board.prep_score()
             self.score_board.check_high_score()
