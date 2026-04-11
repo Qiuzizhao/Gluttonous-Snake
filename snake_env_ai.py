@@ -154,8 +154,8 @@ class SnakeAIEnv(gym.Env):
         snake_len = len(self.snake.body) + 1
         score = self.stats.score
         
-        # 检查是否因为长时间未吃到果子而饿死
-        starved_to_death = self.steps_without_food > 1000
+        # 检查是否因为长时间未吃到果子而饿死 (改为 500 步)
+        starved_to_death = self.steps_without_food > 500
         
         if self._check_snake_hit() or starved_to_death:
             terminated = True

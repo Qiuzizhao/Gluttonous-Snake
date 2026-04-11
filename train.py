@@ -169,9 +169,9 @@ def train(render_mode=False):
         target_update_interval=1000,
         train_freq=4,
         optimize_memory_usage=False, # 关闭因为与 handle_timeout_termination=True 冲突
-        exploration_fraction=0.1,
-        exploration_initial_eps=1.0,
-        exploration_final_eps=0.01,
+        exploration_fraction=0.1,    # 前 10% 的训练时间内 Epsilon 衰减
+        exploration_initial_eps=1.0, # 初始 100% 随机探索
+        exploration_final_eps=0.05,  # 最终保留 5% 的微小概率强制随机走，避免陷入局部最优的死循环
         device="cuda"
     )
     
