@@ -1,6 +1,7 @@
 import os
 import torch
 import argparse
+import time
 from torch.utils.tensorboard import SummaryWriter
 
 from snake_env_ai import SnakeAIEnv
@@ -25,6 +26,9 @@ def train(render_mode=False):
     total_score = 0
     total_loss = 0
     step_count = 0
+    
+    start_time = time.time()
+    game_start_time = time.time()
 
     while True:
         # 1. 获取旧状态
@@ -59,7 +63,20 @@ def train(render_mode=False):
                 model_filename = f"model_game{agent.n_games}_score{score}.pth"
                 agent.model.save(file_name=model_filename)
 
-            print('Game', agent.n_games, 'Score', score, 'Record:', record)
+            current_time = time.time()
+            total_time_elapsed = current_time - start_time
+            game_time_elapsed = current_time - game_start_time
+            
+            # 格式化时间输出
+            total_m, total_s = divmod(int(total_time_elapsed), 60)
+            total_h, total_m = divmod(total_m, 60)
+            
+            print(f"Game {agent.n_games} | Score: {score} | Record: {record} | "
+                  f"Game Time: {game_time_elapsed:.2f}s | "
+                  f"Total Time: {total_h:02d}h {total_m:02d}m {total_s:02d}s")
+                  
+            # 重置本局开始时间
+            game_start_time = time.time()
 
             # --- TensorBoard 写入 ---
             avg_score = total_score / agent.n_games
