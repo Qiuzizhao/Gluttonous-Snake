@@ -163,21 +163,20 @@ class SnakeAIEnv(gym.Env):
             reward = min(-1.0, -10.0 + score * 0.5)
             return self._get_state(), reward, terminated, truncated, {"score": self.stats.score}
 
-        # 5. 计算奖励
+        # 5. 计算基础与事件奖励
+        # 额外加扣分：接近果子加分，远离果子扣分。分数为蛇长度的倒数。
+        if dist_after < dist_before:
+            reward += 1.0 / snake_len
+        elif dist_after > dist_before:
+            reward -= 1.0 / snake_len
+
         if self.is_eat:
             self.steps_without_food = 0 # 吃到果子重置饿死计数器
             # 大幅增加吃果子的强化学习激励分数 (基础 100 分，每得 1 分多加 10 分)
-            reward = 100.0 + score * 10.0
+            reward += 100.0 + score * 10.0
             # 吃到食物，重新渲染分数
             self.score_board.prep_score()
             self.score_board.check_high_score()
-        else:
-            # 接近果子加分，远离果子扣分。
-            # 分数为蛇长度的倒数，随蛇的长度增加逐步衰减（游戏后期需要学会绕路）。
-            if dist_after < dist_before:
-                reward = 1.0 / snake_len
-            else:
-                reward = -1.0 / snake_len
             
         # 6. 渲染画面
         if self.render_mode == "human":
