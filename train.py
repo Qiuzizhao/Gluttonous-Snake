@@ -118,8 +118,9 @@ def train(render_mode=False):
 
     # 1. Create and wrap the environment
     # 性能优化：使用 SubprocVecEnv 并发运行多个环境 (文档推荐)
-    # CUDA 下使用 32 个环境
-    n_envs = 32 if not render_mode else 1
+    # 虽然文档推荐 32 个，但在个人电脑上过多的进程会导致频繁的 CPU 上下文切换，反而降低效率。
+    # 调整为适中的 16 个进程并行（或根据你的 CPU 核心数进一步调整）。
+    n_envs = 16 if not render_mode else 1
     
     def make_env():
         def _init():
@@ -127,7 +128,8 @@ def train(render_mode=False):
             return Monitor(env)
         return _init
         
-    env = SubprocVecEnv([make_env() for _ in range(n_envs)])
+    # start_method='spawn' 可以避免 Windows 上多进程可能遇到的一些资源竞争问题
+    env = SubprocVecEnv([make_env() for _ in range(n_envs)], start_method='spawn')
 
     # 2. Initialize MaskablePPO model
     # 使用 sb3-contrib 的 MaskablePPO，带动作掩码机制

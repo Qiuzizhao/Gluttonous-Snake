@@ -304,42 +304,68 @@ class SnakeAIEnv(gym.Env):
         return self.action_masks()
 
     def _get_state(self):
-        '''生成 3 通道的 84x84 状态矩阵用于 CNN (严格遵循 RL_Strategy.md 规范)'''
+        '''生成 3 通道的 84x84 状态矩阵用于 CNN (极致性能优化版)'''
         grid_h = self.settings.ROW
         grid_w = self.settings.COL
         
-        # 创建 12x12 的 RGB 网格
+        # 1. 初始化 12x12 网格
         grid = np.zeros((3, grid_h, grid_w), dtype=np.uint8)
         
-        # 食物：红色 [0, 0, 255] (遵循文档的 RGB 描述)
+        # 2. 向量化食物赋值：红色 [0, 0, 255] (通道2)
         foods = self.granary.sprites()
-        for food in foods:
-            if 0 <= food.row < grid_h and 0 <= food.col < grid_w:
-                grid[2, food.row, food.col] = 255
+        if foods:
+            food_r = [f.row for f in foods]
+            food_c = [f.col for f in foods]
+            valid_idx = [i for i in range(len(food_r)) if 0 <= food_r[i] < grid_h and 0 <= food_c[i] < grid_w]
+            if valid_idx:
+                r_valid = [food_r[i] for i in valid_idx]
+                c_valid = [food_c[i] for i in valid_idx]
+                grid[2, r_valid, c_valid] = 255
                 
-        # 蛇身：灰色，亮度从蛇头到蛇尾线性递减
+        # 3. 向量化蛇身与蛇尾亮度递减赋值
         body_len = len(self.snake.body)
-        for i, cell in enumerate(self.snake.body):
-            if 0 <= cell.row < grid_h and 0 <= cell.col < grid_w:
-                if i == body_len - 1:
-                    # 蛇尾：蓝色 [255, 0, 0] (遵循文档描述)
-                    grid[0, cell.row, cell.col] = 255
-                else:
-                    # 线性递减亮度，最亮 200，最暗 50
-                    brightness = int(200 - (150 * (i / max(1, body_len - 1))))
-                    grid[:, cell.row, cell.col] = brightness
+        if body_len > 0:
+            body_r = [cell.row for cell in self.snake.body]
+            body_c = [cell.col for cell in self.snake.body]
+            
+            # 过滤合法坐标
+            valid_idx = [i for i in range(body_len) if 0 <= body_r[i] < grid_h and 0 <= body_c[i] < grid_w]
+            
+            if valid_idx:
+                r_valid = [body_r[i] for i in valid_idx]
+                c_valid = [body_c[i] for i in valid_idx]
+                
+                # 预先计算所有节点的亮度: 线性递减，最亮 200，最暗 50
+                # 若 length=1, i=0 => 200
+                denom = max(1, body_len - 1)
+                brightness_arr = np.array([int(200 - (150 * (i / denom))) for i in valid_idx], dtype=np.uint8)
+                
+                # 批量赋值灰色蛇身 (R=G=B)
+                grid[:, r_valid, c_valid] = brightness_arr
+                
+                # 处理蛇尾 (最后一个节点): 覆盖为蓝色 [255, 0, 0] (通道0=255, 通道1=0, 通道2=0)
+                # 需检查最后一个节点是否合法
+                if (body_len - 1) in valid_idx:
+                    tail_r = body_r[-1]
+                    tail_c = body_c[-1]
+                    grid[:, tail_r, tail_c] = 0   # 清除灰色
+                    grid[0, tail_r, tail_c] = 255 # 通道0设蓝
                     
-        # 蛇头：绿色 [0, 255, 0]
+        # 4. 蛇头：绿色 [0, 255, 0] (通道1)
         head_r = self.snake.head.row
         head_c = self.snake.head.col
         if 0 <= head_r < grid_h and 0 <= head_c < grid_w:
+            # 头覆盖掉之前可能存在的颜色
+            grid[:, head_r, head_c] = 0
             grid[1, head_r, head_c] = 255
             
-        # 放大到 84x84
+        # 5. 超高速放大到 84x84 (利用 Numpy kron)
         scale_h = 84 // grid_h
         scale_w = 84 // grid_w
         
-        # 使用 np.repeat 放大图像，保持通道在第 0 维
-        state = np.repeat(np.repeat(grid, scale_h, axis=1), scale_w, axis=2)
+        # kron (Kronecker乘积) 比连续 repeat 效率高且内存连续性更好
+        # 对于每个通道分别使用 kron 进行分块复制
+        ones_matrix = np.ones((scale_h, scale_w), dtype=np.uint8)
+        state = np.array([np.kron(grid[i], ones_matrix) for i in range(3)], dtype=np.uint8)
         
         return state
