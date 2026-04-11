@@ -228,7 +228,7 @@ class SnakeAIEnv(gym.Env):
         pygame.display.flip()
 
     def _get_state(self):
-        '''生成 3 通道的 2D 状态矩阵用于 CNN'''
+        '''生成 3 通道的 2D 状态矩阵用于 CNN (底层性能优化版)'''
         state = np.zeros((3, self.grid_height, self.grid_width), dtype=np.uint8)
         
         # 通道 0: 蛇头
@@ -237,14 +237,22 @@ class SnakeAIEnv(gym.Env):
         if 0 <= head_r < self.grid_height and 0 <= head_c < self.grid_width:
             state[0, head_r, head_c] = 255
             
-        # 通道 1: 蛇身
-        for cell in self.snake.body:
-            if 0 <= cell.row < self.grid_height and 0 <= cell.col < self.grid_width:
-                state[1, cell.row, cell.col] = 255
+        # 通道 1: 蛇身 (Numpy 向量化批量赋值)
+        if self.snake.body:
+            body_r = [cell.row for cell in self.snake.body]
+            body_c = [cell.col for cell in self.snake.body]
+            # 过滤越界项以防崩溃
+            valid = [i for i in range(len(body_r)) if 0 <= body_r[i] < self.grid_height and 0 <= body_c[i] < self.grid_width]
+            if valid:
+                state[1, [body_r[i] for i in valid], [body_c[i] for i in valid]] = 255
                 
-        # 通道 2: 食物
-        for food in self.granary.sprites():
-            if 0 <= food.row < self.grid_height and 0 <= food.col < self.grid_width:
-                state[2, food.row, food.col] = 255
+        # 通道 2: 食物 (Numpy 向量化批量赋值)
+        foods = self.granary.sprites()
+        if foods:
+            food_r = [food.row for food in foods]
+            food_c = [food.col for food in foods]
+            valid = [i for i in range(len(food_r)) if 0 <= food_r[i] < self.grid_height and 0 <= food_c[i] < self.grid_width]
+            if valid:
+                state[2, [food_r[i] for i in valid], [food_c[i] for i in valid]] = 255
                 
         return state

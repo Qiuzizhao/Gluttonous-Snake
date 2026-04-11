@@ -4,10 +4,17 @@ import argparse
 import gymnasium as gym
 import torch as th
 from torch import nn
+import torch.backends.cudnn as cudnn
+
+# 底层性能优化：开启 cuDNN 基准测试和 TensorFloat-32 (TF32) 支持
+cudnn.benchmark = True
+th.set_float32_matmul_precision('high')
+
 from stable_baselines3 import DQN
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
+from stable_baselines3.common.vec_env import DummyVecEnv
 
 from snake_env_ai import SnakeAIEnv
 
@@ -92,9 +99,17 @@ def train(render_mode=False):
     os.makedirs("model", exist_ok=True)
 
     # 1. Create and wrap the environment
-    # Using Monitor to log standard episode metrics
-    env = SnakeAIEnv(render_mode="human" if render_mode else None)
-    env = Monitor(env)
+    # 性能优化：使用 DummyVecEnv 开启向量化环境。
+    # 即使在单线程下，也能在 Rollout 时将多个环境的状态拼成 Batch，大幅提升 GPU 的单次推理效率。
+    n_envs = 8 if not render_mode else 1
+    
+    def make_env():
+        def _init():
+            env = SnakeAIEnv(render_mode="human" if render_mode else None)
+            return Monitor(env)
+        return _init
+        
+    env = DummyVecEnv([make_env() for _ in range(n_envs)])
 
     # 2. Define custom policy arguments for the CNN feature extractor
     policy_kwargs = dict(
@@ -112,9 +127,10 @@ def train(render_mode=False):
         learning_rate=1e-4,
         buffer_size=100000,
         learning_starts=1000,
-        batch_size=64,
+        batch_size=256,             # 优化：增大 batch_size 提高 GPU 并行度
         target_update_interval=1000,
         train_freq=4,
+        optimize_memory_usage=False, # 关闭因为与 handle_timeout_termination=True 冲突
         exploration_fraction=0.1,
         exploration_initial_eps=1.0,
         exploration_final_eps=0.01,
