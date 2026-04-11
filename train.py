@@ -3,48 +3,19 @@ import time
 import argparse
 import gymnasium as gym
 import torch as th
-from torch import nn
 import torch.backends.cudnn as cudnn
 
 # 底层性能优化：开启 cuDNN 基准测试和 TensorFloat-32 (TF32) 支持
 cudnn.benchmark = True
 th.set_float32_matmul_precision('high')
 
-from stable_baselines3 import DQN
-from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.callbacks import BaseCallback, CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
-from stable_baselines3.common.torch_layers import BaseFeaturesExtractor
-from stable_baselines3.common.vec_env import DummyVecEnv
+from stable_baselines3.common.vec_env import SubprocVecEnv
+from sb3_contrib import MaskablePPO
+from sb3_contrib.common.maskable.utils import get_action_masks
 
 from snake_env_ai import SnakeAIEnv
-
-class SnakeCNN(BaseFeaturesExtractor):
-    """
-    Custom CNN feature extractor for the Snake 30x40 grid observation space.
-    """
-    def __init__(self, observation_space: gym.spaces.Box, features_dim: int = 256):
-        super().__init__(observation_space, features_dim)
-        n_input_channels = observation_space.shape[0]
-        self.cnn = nn.Sequential(
-            nn.Conv2d(n_input_channels, 32, kernel_size=3, stride=1, padding=1),
-            nn.ReLU(),
-            nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
-            nn.ReLU(),
-            nn.Conv2d(64, 64, kernel_size=3, stride=2, padding=1),
-            nn.ReLU(),
-            nn.Flatten(),
-        )
-
-        with th.no_grad():
-            # Compute shape by doing one forward pass
-            n_flatten = self.cnn(
-                th.as_tensor(observation_space.sample()[None]).float()
-            ).shape[1]
-
-        self.linear = nn.Sequential(nn.Linear(n_flatten, features_dim), nn.ReLU())
-
-    def forward(self, observations: th.Tensor) -> th.Tensor:
-        return self.linear(self.cnn(observations))
 
 class SnakeCallback(BaseCallback):
     """
@@ -77,8 +48,9 @@ class SnakeCallback(BaseCallback):
                     pygame.display.quit() # 仅关闭显示窗口，不要 quit() 整个 pygame，否则主环境字体渲染会崩溃
                     return
                     
-            # 预测动作（确保传入模型所在的 device）
-            action, _ = self.model.predict(obs, deterministic=True)
+            # 预测动作（带动作掩码）
+            action_masks = get_action_masks(render_env)
+            action, _ = self.model.predict(obs, action_masks=action_masks, deterministic=True)
             obs, reward, terminated, truncated, info = render_env.step(int(action))
             done = terminated or truncated
             
@@ -131,15 +103,23 @@ class SnakeCallback(BaseCallback):
                 
         return True
 
+def linear_schedule(initial_value: float, final_value: float):
+    """
+    线性衰减调度器。
+    """
+    def func(progress_remaining: float) -> float:
+        return progress_remaining * (initial_value - final_value) + final_value
+    return func
+
 def train(render_mode=False):
     log_dir = "runs/snake_ai_training"
     os.makedirs(log_dir, exist_ok=True)
     os.makedirs("model", exist_ok=True)
 
     # 1. Create and wrap the environment
-    # 性能优化：使用 DummyVecEnv 开启向量化环境。
-    # 即使在单线程下，也能在 Rollout 时将多个环境的状态拼成 Batch，大幅提升 GPU 的单次推理效率。
-    n_envs = 8 if not render_mode else 1
+    # 性能优化：使用 SubprocVecEnv 并发运行多个环境 (文档推荐)
+    # CUDA 下使用 32 个环境
+    n_envs = 32 if not render_mode else 1
     
     def make_env():
         def _init():
@@ -147,45 +127,46 @@ def train(render_mode=False):
             return Monitor(env)
         return _init
         
-    env = DummyVecEnv([make_env() for _ in range(n_envs)])
+    env = SubprocVecEnv([make_env() for _ in range(n_envs)])
 
-    # 2. Define custom policy arguments for the CNN feature extractor
-    policy_kwargs = dict(
-        features_extractor_class=SnakeCNN,
-        features_extractor_kwargs=dict(features_dim=256),
-    )
-
-    # 3. Initialize DQN model
-    model = DQN(
+    # 2. Initialize MaskablePPO model
+    # 使用 sb3-contrib 的 MaskablePPO，带动作掩码机制
+    # 采用 CnnPolicy，自动处理 84x84x3 RGB 图像
+    model = MaskablePPO(
         "CnnPolicy", 
         env, 
-        policy_kwargs=policy_kwargs,
         verbose=0,
         tensorboard_log=log_dir,
-        learning_rate=1e-4,
-        buffer_size=100000,
-        learning_starts=1000,
-        batch_size=256,             # 优化：增大 batch_size 提高 GPU 并行度
-        target_update_interval=1000,
-        train_freq=4,
-        optimize_memory_usage=False, # 关闭因为与 handle_timeout_termination=True 冲突
-        exploration_fraction=0.1,    # 前 10% 的训练时间内 Epsilon 衰减
-        exploration_initial_eps=1.0, # 初始 100% 随机探索
-        exploration_final_eps=0.05,  # 最终保留 5% 的微小概率强制随机走，避免陷入局部最优的死循环
+        learning_rate=linear_schedule(2.5e-4, 2.5e-6), # 线性衰减学习率
+        clip_range=linear_schedule(0.150, 0.025),      # 线性衰减截断范围
+        gamma=0.94,                                    # 降低远期折扣
+        n_steps=2048,                                  # 每步收集数据量
+        batch_size=512,                                # 大 Batch Size
         device="cuda"
     )
     
-    print("Starting Stable-Baselines3 CNN Training...")
+    print("Starting sb3-contrib MaskablePPO CNN Training...")
     
-    # 4. Train the model
-    callback = SnakeCallback()
+    # 3. Train the model
+    # 结合自定义 Callback 和 CheckpointCallback
+    custom_callback = SnakeCallback(render_freq=1000)
+    checkpoint_callback = CheckpointCallback(
+        save_freq=max(10000 // n_envs, 1),
+        save_path='./model/',
+        name_prefix='ppo_snake'
+    )
+    
     try:
-        model.learn(total_timesteps=10_000_000, callback=callback, log_interval=4)
+        model.learn(
+            total_timesteps=100_000_000, 
+            callback=[custom_callback, checkpoint_callback], 
+            log_interval=1
+        )
     except KeyboardInterrupt:
         print("\nTraining manually interrupted.")
     finally:
-        model.save("model/dqn_snake_final")
-        print("Final model saved to 'model/dqn_snake_final.zip'")
+        model.save("model/ppo_snake_final")
+        print("Final model saved to 'model/ppo_snake_final.zip'")
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Train Snake AI with CNN (Stable-Baselines3)')

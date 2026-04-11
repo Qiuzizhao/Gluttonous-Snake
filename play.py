@@ -1,8 +1,8 @@
 import os
 import pygame
-from stable_baselines3 import DQN
+from sb3_contrib import MaskablePPO
+from sb3_contrib.common.maskable.utils import get_action_masks
 from snake_env_ai import SnakeAIEnv
-from train import SnakeCNN # Need to import the custom CNN extractor to load the model correctly
 
 def play():
     # 1. Initialize environment with UI rendering
@@ -15,22 +15,18 @@ def play():
     best_model_path = None
     
     if os.path.exists(model_folder):
-        models = [f for f in os.listdir(model_folder) if f.startswith('model_game') and f.endswith('.zip')]
+        models = [f for f in os.listdir(model_folder) if f.startswith('ppo_snake') and f.endswith('.zip')]
+        if not models:
+            models = [f for f in os.listdir(model_folder) if f.endswith('.zip')]
         if models:
-            # Extract score from filename, e.g., model_game100_score15.zip
-            def get_score(filename):
-                try:
-                    return int(filename.split('_score')[1].split('.zip')[0])
-                except:
-                    return -1
-                    
-            best_model_file = max(models, key=get_score)
-            best_model_path = os.path.join(model_folder, best_model_file)
+            # We just take the latest modified model
+            models.sort(key=lambda x: os.path.getmtime(os.path.join(model_folder, x)))
+            best_model_path = os.path.join(model_folder, models[-1])
 
     if best_model_path and os.path.exists(best_model_path):
         print(f"Loading best model from {best_model_path}...")
-        # Load the SB3 model
-        model = DQN.load(best_model_path, env=env)
+        # Load the MaskablePPO model
+        model = MaskablePPO.load(best_model_path, env=env)
     else:
         print("No saved model found! The AI will play randomly.")
         model = None
@@ -41,12 +37,19 @@ def play():
     
     while True:
         if model is not None:
-            # deterministic=True ensures it exploits the learned policy completely
-            action, _states = model.predict(obs, deterministic=True)
-            # SB3 returns numpy array or scalar. Ensure it's int
+            # MaskablePPO requires action_masks
+            action_masks = get_action_masks(env)
+            action, _states = model.predict(obs, action_masks=action_masks, deterministic=True)
             action = int(action)
         else:
-            action = env.action_space.sample()
+            # random valid action
+            masks = env.valid_action_mask()
+            valid_actions = [i for i, valid in enumerate(masks) if valid]
+            if valid_actions:
+                import random
+                action = random.choice(valid_actions)
+            else:
+                action = env.action_space.sample()
 
         # Step the environment
         obs, reward, terminated, truncated, info = env.step(action)

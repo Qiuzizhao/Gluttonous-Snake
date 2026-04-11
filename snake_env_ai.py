@@ -30,16 +30,17 @@ class SnakeAIEnv(gym.Env):
         self.settings = Settings()
         self.render_mode = render_mode
         
-        # 动作空间：0=直走, 1=右转, 2=左转
-        self.action_space = spaces.Discrete(3)
+        # 动作空间：4 个离散的绝对方向
+        # 0: UP, 1: LEFT, 2: RIGHT, 3: DOWN
+        self.action_space = spaces.Discrete(4)
         
         # 状态空间：多通道 2D 图像用于 CNN
-        # 通道：0=蛇头, 1=蛇身, 2=食物
+        # 文档要求：84x84x3 RGB图像
         self.grid_width = self.settings.COL
         self.grid_height = self.settings.ROW
         self.observation_space = spaces.Box(
             low=0, high=255, 
-            shape=(3, self.grid_height, self.grid_width), 
+            shape=(3, 84, 84), 
             dtype=np.uint8
         )
         
@@ -105,10 +106,60 @@ class SnakeAIEnv(gym.Env):
             self.granary.add(new_food)
             is_not_full = len(self.granary) < self.settings.food_number
 
+    def action_masks(self) -> np.ndarray:
+        """
+        动作掩码，屏蔽会导致蛇后退或必然立刻死亡的动作。
+        0: UP, 1: LEFT, 2: RIGHT, 3: DOWN
+        返回: np.ndarray, shape (4,), 元素为 bool
+        """
+        masks = np.ones(4, dtype=bool)
+        head = self.snake.head
+
+        # 1. 屏蔽直接后退动作
+        if self.direction == Direction.UP:
+            masks[3] = False # 无法向下
+        elif self.direction == Direction.DOWN:
+            masks[0] = False # 无法向上
+        elif self.direction == Direction.LEFT:
+            masks[2] = False # 无法向右
+        elif self.direction == Direction.RIGHT:
+            masks[1] = False # 无法向左
+
+        # 2. 屏蔽必然撞墙或撞自己的动作
+        for act in range(4):
+            if not masks[act]:
+                continue
+            
+            # 模拟下一步位置
+            next_row, next_col = head.row, head.col
+            if act == 0:   # UP
+                next_row -= 1
+            elif act == 1: # LEFT
+                next_col -= 1
+            elif act == 2: # RIGHT
+                next_col += 1
+            elif act == 3: # DOWN
+                next_row += 1
+
+            # 检查是否撞墙
+            if next_row < 0 or next_row >= self.settings.ROW or next_col < 0 or next_col >= self.settings.COL:
+                masks[act] = False
+                continue
+                
+            # 检查是否撞自己身体 (排除尾巴，因为如果没吃到食物，尾巴会缩进，但这里为简化，直接判断整个 body，保守策略)
+            # 为了更精确，可以判断除去最后一个身体格以外的 body
+            # 如果身体长度 >= 2，因为下一步可能移动，但尾部如果吃到食物不缩进，保守判断不包含全部body。
+            # 这里简单判断: 除去目前 body 的最后一个节点（假设不吃食物时会前移）
+            body_coords = [(cell.row, cell.col) for cell in self.snake.body[:-1]]
+            if (next_row, next_col) in body_coords:
+                masks[act] = False
+
+        return masks
+
     def step(self, action):
         '''
         执行动作并返回结果 (SB3 规范)
-        action: 0=直走, 1=右转, 2=左转
+        action: 0=UP, 1=LEFT, 2=RIGHT, 3=DOWN
         '''
         self.frame_iteration += 1
         self.steps_without_food += 1 # 每次 step 增加步数
@@ -120,21 +171,17 @@ class SnakeAIEnv(gym.Env):
                     pygame.quit()
                     quit()
 
-        # 2. 根据动作决定新方向
-        # SB3 的 action 是单个整数，将其转为 [0,0,0] 的形式
-        act_arr = [0, 0, 0]
-        act_arr[action] = 1
-        self._move(act_arr)
-        
-        # 同步方向给蛇对象
-        if self.direction == Direction.UP:
-            self.snake.direction = 'up'
-        elif self.direction == Direction.DOWN:
-            self.snake.direction = 'down'
-        elif self.direction == Direction.LEFT:
-            self.snake.direction = 'left'
-        elif self.direction == Direction.RIGHT:
-            self.snake.direction = 'right'
+        # 2. 将 action 转换为绝对方向
+        if action == 0:
+            self.direction = Direction.UP
+        elif action == 1:
+            self.direction = Direction.LEFT
+        elif action == 2:
+            self.direction = Direction.RIGHT
+        elif action == 3:
+            self.direction = Direction.DOWN
+
+        self.snake.direction = self.direction.name.lower()
 
         # 获取移动前的食物距离
         dist_before = self._get_distance_to_food()
@@ -211,21 +258,6 @@ class SnakeAIEnv(gym.Env):
             return abs(head.col - food.col) + abs(head.row - food.row)
         return 0
 
-    def _move(self, action):
-        # [straight, right, left]
-        clock_wise = [Direction.RIGHT, Direction.DOWN, Direction.LEFT, Direction.UP]
-        idx = clock_wise.index(self.direction)
-
-        if action[0] == 1:
-            new_dir = clock_wise[idx] # 直走
-        elif action[1] == 1:
-            next_idx = (idx + 1) % 4
-            new_dir = clock_wise[next_idx] # 右转
-        else: # action[2] == 1
-            next_idx = (idx - 1) % 4
-            new_dir = clock_wise[next_idx] # 左转
-
-        self.direction = new_dir
 
     def _check_eat_food(self):
         self.is_eat = False
@@ -268,32 +300,46 @@ class SnakeAIEnv(gym.Env):
         self.score_board.show_score()
         pygame.display.flip()
 
+    def valid_action_mask(self):
+        return self.action_masks()
+
     def _get_state(self):
-        '''生成 3 通道的 2D 状态矩阵用于 CNN (底层性能优化版)'''
-        state = np.zeros((3, self.grid_height, self.grid_width), dtype=np.uint8)
+        '''生成 3 通道的 84x84 状态矩阵用于 CNN (严格遵循 RL_Strategy.md 规范)'''
+        grid_h = self.settings.ROW
+        grid_w = self.settings.COL
         
-        # 通道 0: 蛇头
+        # 创建 12x12 的 RGB 网格
+        grid = np.zeros((3, grid_h, grid_w), dtype=np.uint8)
+        
+        # 食物：红色 [0, 0, 255] (遵循文档的 RGB 描述)
+        foods = self.granary.sprites()
+        for food in foods:
+            if 0 <= food.row < grid_h and 0 <= food.col < grid_w:
+                grid[2, food.row, food.col] = 255
+                
+        # 蛇身：灰色，亮度从蛇头到蛇尾线性递减
+        body_len = len(self.snake.body)
+        for i, cell in enumerate(self.snake.body):
+            if 0 <= cell.row < grid_h and 0 <= cell.col < grid_w:
+                if i == body_len - 1:
+                    # 蛇尾：蓝色 [255, 0, 0] (遵循文档描述)
+                    grid[0, cell.row, cell.col] = 255
+                else:
+                    # 线性递减亮度，最亮 200，最暗 50
+                    brightness = int(200 - (150 * (i / max(1, body_len - 1))))
+                    grid[:, cell.row, cell.col] = brightness
+                    
+        # 蛇头：绿色 [0, 255, 0]
         head_r = self.snake.head.row
         head_c = self.snake.head.col
-        if 0 <= head_r < self.grid_height and 0 <= head_c < self.grid_width:
-            state[0, head_r, head_c] = 255
+        if 0 <= head_r < grid_h and 0 <= head_c < grid_w:
+            grid[1, head_r, head_c] = 255
             
-        # 通道 1: 蛇身 (Numpy 向量化批量赋值)
-        if self.snake.body:
-            body_r = [cell.row for cell in self.snake.body]
-            body_c = [cell.col for cell in self.snake.body]
-            # 过滤越界项以防崩溃
-            valid = [i for i in range(len(body_r)) if 0 <= body_r[i] < self.grid_height and 0 <= body_c[i] < self.grid_width]
-            if valid:
-                state[1, [body_r[i] for i in valid], [body_c[i] for i in valid]] = 255
-                
-        # 通道 2: 食物 (Numpy 向量化批量赋值)
-        foods = self.granary.sprites()
-        if foods:
-            food_r = [food.row for food in foods]
-            food_c = [food.col for food in foods]
-            valid = [i for i in range(len(food_r)) if 0 <= food_r[i] < self.grid_height and 0 <= food_c[i] < self.grid_width]
-            if valid:
-                state[2, [food_r[i] for i in valid], [food_c[i] for i in valid]] = 255
-                
+        # 放大到 84x84
+        scale_h = 84 // grid_h
+        scale_w = 84 // grid_w
+        
+        # 使用 np.repeat 放大图像，保持通道在第 0 维
+        state = np.repeat(np.repeat(grid, scale_h, axis=1), scale_w, axis=2)
+        
         return state
