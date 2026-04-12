@@ -1,4 +1,5 @@
 import pygame
+from pygame import gfxdraw
 from cell import Cell
 
 
@@ -97,11 +98,17 @@ class Snake:
             eye2_pos = (head_x + cw * 0.75, head_y + ch * 0.75)
 
         # 眼白
-        pygame.draw.circle(self.screen, eye_color, eye1_pos, radius)
-        pygame.draw.circle(self.screen, eye_color, eye2_pos, radius)
+        self._draw_aa_circle(eye1_pos, radius, eye_color)
+        self._draw_aa_circle(eye2_pos, radius, eye_color)
         # 瞳孔
-        pygame.draw.circle(self.screen, pupil_color, eye1_pos, pupil_radius)
-        pygame.draw.circle(self.screen, pupil_color, eye2_pos, pupil_radius)
+        self._draw_aa_circle(eye1_pos, pupil_radius, pupil_color)
+        self._draw_aa_circle(eye2_pos, pupil_radius, pupil_color)
+
+    def _draw_aa_circle(self, pos, radius, color):
+        x, y = int(pos[0]), int(pos[1])
+        r = max(1, int(radius))
+        gfxdraw.aacircle(self.screen, x, y, r, color)
+        gfxdraw.filled_circle(self.screen, x, y, r, color)
             
     def update(self):
         '''根据 direction 移动并调整位置'''

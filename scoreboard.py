@@ -22,6 +22,15 @@ class Scoreboard:
         self.prep_score()
         self.prep_high_score()
 
+    def _render_text(self, text, font, color, shadow_color=(10, 16, 28)):
+        """带轻阴影的抗锯齿文本渲染，提升可读性。"""
+        txt = font.render(text, True, color)
+        shadow = font.render(text, True, shadow_color)
+        surf = pygame.Surface((txt.get_width() + 2, txt.get_height() + 2), pygame.SRCALPHA)
+        surf.blit(shadow, (1, 1))
+        surf.blit(txt, (0, 0))
+        return surf
+
     def check_high_score(self):
         '''检查是否诞生了新的最高得分'''
         if self.stats.score > self.stats.high_score:
@@ -32,7 +41,7 @@ class Scoreboard:
         '''将得分转换为一副渲染的图像'''
 
         score_str = "SCORE" + "{:,}".format(self.stats.score)
-        self.score_image = self.font.render(score_str, True, self.text_color)
+        self.score_image = self._render_text(score_str, self.font, self.text_color)
 
         #在屏幕右上角显示得分
         self.score_rect = self.score_image.get_rect()
@@ -44,8 +53,7 @@ class Scoreboard:
         '''将最高得分转换为渲染的图像'''
 
         high_score_str = "HIGHEST" + "{:,}".format(self.stats.high_score)
-        self.high_score_image = self.font.render(high_score_str, True,
-                                                 self.text_color)
+        self.high_score_image = self._render_text(high_score_str, self.font, self.text_color)
 
         # 将最高得分放在屏幕左上角，避免挡住中间视野
         self.high_score_rect = self.high_score_image.get_rect()
@@ -72,31 +80,31 @@ class Scoreboard:
         self.screen.blit(overlay, (0, 0))
 
         # 绘制排行榜面板
-        panel_margin = 28
+        panel_margin = 54
         panel_rect = pygame.Rect(
             panel_margin,
-            46,
+            72,
             self.settings.screen_width - panel_margin * 2,
-            self.settings.screen_height - 92,
+            self.settings.screen_height - 168,
         )
         pygame.draw.rect(self.screen, (20, 28, 42), panel_rect, border_radius=12)
         pygame.draw.rect(self.screen, (78, 132, 255), panel_rect, 2, border_radius=12)
         
         # 绘制标题
-        title_font = pygame.font.SysFont(None, 64)
-        title_image = title_font.render("Leaderboard", True, (235, 243, 255))
+        title_font = pygame.font.SysFont(self.settings.ui_font_name, 34, bold=True)
+        title_image = self._render_text("Leaderboard", title_font, (235, 243, 255))
         title_rect = title_image.get_rect()
         title_rect.centerx = panel_rect.centerx
         title_rect.top = panel_rect.top + 16
         self.screen.blit(title_image, title_rect)
         
         # 绘制记录
-        start_y = title_rect.bottom + 18
-        score_font = pygame.font.SysFont(None, 34)
-        time_font = pygame.font.SysFont(None, 28)
+        start_y = title_rect.bottom + 10
+        score_font = pygame.font.SysFont(self.settings.ui_font_name, 26, bold=True)
+        time_font = pygame.font.SysFont(self.settings.ui_font_name, 19)
         
         if not self.stats.high_scores:
-            empty_msg = score_font.render("No Records Yet", True, (214, 228, 255))
+            empty_msg = self._render_text("No Records Yet", score_font, (214, 228, 255))
             empty_rect = empty_msg.get_rect()
             empty_rect.centerx = panel_rect.centerx
             empty_rect.top = start_y
@@ -106,21 +114,24 @@ class Scoreboard:
         for i, record in enumerate(self.stats.high_scores):
             score = record.get('score', 0)
             time_str = record.get('time', '')
+            mode = str(record.get('mode', 'HUMAN')).upper()
+            if mode not in ('AI', 'HUMAN'):
+                mode = 'HUMAN'
 
-            row_top = start_y + i * 62
-            row_rect = pygame.Rect(panel_rect.left + 14, row_top, panel_rect.width - 28, 54)
+            row_top = start_y + i * 48
+            row_rect = pygame.Rect(panel_rect.left + 12, row_top, panel_rect.width - 24, 42)
             pygame.draw.rect(self.screen, (31, 42, 61), row_rect, border_radius=8)
 
-            rank_str = f"Top {i + 1}: {score} pts"
-            rank_img = score_font.render(rank_str, True, (235, 243, 255))
+            rank_str = f"[{mode}] Top {i + 1}: {score} pts"
+            rank_img = self._render_text(rank_str, score_font, (235, 243, 255))
             rank_rect = rank_img.get_rect()
             rank_rect.left = row_rect.left + 12
-            rank_rect.top = row_rect.top + 6
+            rank_rect.top = row_rect.top + 3
 
-            time_img = time_font.render(time_str, True, (177, 196, 230))
+            time_img = self._render_text(time_str, time_font, (177, 196, 230), shadow_color=(14, 22, 35))
             time_rect = time_img.get_rect()
             time_rect.left = row_rect.left + 12
-            time_rect.top = rank_rect.bottom + 2
+            time_rect.top = rank_rect.bottom - 2
 
             self.screen.blit(rank_img, rank_rect)
             self.screen.blit(time_img, time_rect)

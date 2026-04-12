@@ -181,7 +181,7 @@ class SnakeAIEnv(gym.Env):
         if snake_size >= self.grid_size:
             reward = max_growth * 0.1
             if self.record_scores:
-                self.stats.save_score()
+                self.stats.save_score(mode='AI')
                 self.score_board.prep_high_score()
             obs = self._get_state()
             return obs, reward, True, False, {"score": self.stats.score}
@@ -191,7 +191,7 @@ class SnakeAIEnv(gym.Env):
             power_val = (self.grid_size - snake_size) / max_growth
             reward = -math.pow(max_growth, power_val) * 0.1
             if self.record_scores:
-                self.stats.save_score()
+                self.stats.save_score(mode='AI')
                 self.score_board.prep_high_score()
             obs = self._get_state()
             return obs, reward, True, False, {"score": self.stats.score}

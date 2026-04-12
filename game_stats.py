@@ -29,10 +29,10 @@ class GameStats:
                 pass
         return []
         
-    def save_score(self):
+    def save_score(self, mode='HUMAN'):
         '''游戏结束时保存成绩'''
         time_str = datetime.now().strftime('%Y-%m-%d %H:%M')
-        self.high_scores.append({'score': self.score, 'time': time_str})
+        self.high_scores.append({'score': self.score, 'time': time_str, 'mode': mode})
         # 按分数降序排列，保留前5名
         self.high_scores.sort(key=lambda x: x['score'], reverse=True)
         self.high_scores = self.high_scores[:5]

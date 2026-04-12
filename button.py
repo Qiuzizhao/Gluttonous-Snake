@@ -26,12 +26,19 @@ class Button:
 
     def _prep_msg(self, msg):
         '''将 msg 渲染为图像，并使其在按钮上居中'''
-        self.msg_image = self.font.render(msg, True, self.text_color,
-                                          self.button_color)
+        self.msg_text = msg
+        self.msg_image = self.font.render(msg, True, self.text_color)
         self.msg_image_rect = self.msg_image.get_rect()
         self.msg_image_rect.center = self.rect.center
 
     def draw_button(self):
-        #绘制一个用颜色填充的按钮，在绘制文本
-        self.screen.fill(self.button_color, self.rect)
+        # 绘制圆角按钮 + 阴影，文字更清晰
+        shadow_rect = self.rect.move(0, 3)
+        pygame.draw.rect(self.screen, (9, 15, 24), shadow_rect, border_radius=12)
+        pygame.draw.rect(self.screen, self.button_color, self.rect, border_radius=12)
+        pygame.draw.rect(self.screen, (180, 215, 255), self.rect, 2, border_radius=12)
+
+        text_shadow = self.msg_image_rect.move(0, 1)
+        shadow_img = self.font.render(self.msg_text, True, (12, 22, 36))
+        self.screen.blit(shadow_img, text_shadow)
         self.screen.blit(self.msg_image, self.msg_image_rect)

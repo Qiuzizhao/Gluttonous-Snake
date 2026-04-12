@@ -47,8 +47,9 @@ class Settings:
         self.button_height = 50
         self.button_color = (72, 130, 255)
         self.button_text_color = (255, 255, 255)
-        self.button_font = pygame.font.SysFont(None, 48)
+        self.ui_font_name = "segoeui"
+        self.button_font = pygame.font.SysFont(self.ui_font_name, 42, bold=True)
 
         #得分板设置
         self.scoreboard_text_color = (235, 243, 255)
-        self.scoreboard_font = pygame.font.SysFont(None, 48)
+        self.scoreboard_font = pygame.font.SysFont(self.ui_font_name, 44, bold=True)

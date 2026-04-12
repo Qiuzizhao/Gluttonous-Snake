@@ -1,4 +1,5 @@
 import pygame
+from pygame import gfxdraw
 from pygame.sprite import Sprite
 
 import random
@@ -56,18 +57,18 @@ class Food(Sprite):
 
         # 柔和外发光
         glow_color = (255, 95, 125)
-        pygame.draw.circle(self.screen, glow_color, (int(center_x), int(center_y)), int(radius + 3), 2)
+        self._draw_aa_ring((center_x, center_y), radius + 3, glow_color, 2)
 
         # 苹果主体
         apple_color = (255, 74, 104)
-        pygame.draw.circle(self.screen, apple_color, (int(center_x), int(center_y)), int(radius))
+        self._draw_aa_circle((center_x, center_y), radius, apple_color)
 
         # 顶部凹陷
-        pygame.draw.circle(self.screen, (200, 40, 70), (int(center_x), int(center_y - radius * 0.6)), int(radius * 0.35))
+        self._draw_aa_circle((center_x, center_y - radius * 0.6), radius * 0.35, (200, 40, 70))
 
         # 高光
         highlight_color = (255, 175, 190)
-        pygame.draw.circle(self.screen, highlight_color, (int(center_x - radius * 0.35), int(center_y - radius * 0.35)), int(radius * 0.25))
+        self._draw_aa_circle((center_x - radius * 0.35, center_y - radius * 0.35), radius * 0.25, highlight_color)
 
         # 苹果叶子
         leaf_color = (80, 200, 120)
@@ -83,3 +84,15 @@ class Food(Sprite):
         stem_start = (int(center_x - 1), int(center_y - radius + 2))
         stem_end = (int(center_x + 2), int(center_y - radius - 6))
         pygame.draw.line(self.screen, (120, 80, 40), stem_start, stem_end, 2)
+
+    def _draw_aa_circle(self, pos, radius, color):
+        x, y = int(pos[0]), int(pos[1])
+        r = max(1, int(radius))
+        gfxdraw.aacircle(self.screen, x, y, r, color)
+        gfxdraw.filled_circle(self.screen, x, y, r, color)
+
+    def _draw_aa_ring(self, pos, radius, color, width=1):
+        x, y = int(pos[0]), int(pos[1])
+        for i in range(max(1, int(width))):
+            r = max(1, int(radius) - i)
+            gfxdraw.aacircle(self.screen, x, y, r, color)

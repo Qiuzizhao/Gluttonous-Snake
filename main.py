@@ -17,8 +17,8 @@ class GluttonousSnake:
         '''初始化游戏并创建游戏资源'''
 
         pygame.init()
-        pygame.key.set_repeat(1, 50)
         self.settings = Settings()
+        self._held_keys = set()
         '''
         # 全屏模式
         self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
@@ -80,7 +80,11 @@ class GluttonousSnake:
                     self._check_play_button(mouse_pos)
             elif event.type == pygame.KEYDOWN:
                 #按下键盘
+                self._held_keys.add(event.key)
                 self._check_keydown_events(event)
+            elif event.type == pygame.KEYUP:
+                if event.key in self._held_keys:
+                    self._held_keys.remove(event.key)
 
             elif event.type == pygame.MOUSEMOTION:
                 #鼠标移动控制
@@ -90,19 +94,13 @@ class GluttonousSnake:
     def _poll_keyboard_state(self):
         """键盘轮询兜底：防止个别平台 KEYDOWN 丢失导致无法操控。"""
         pressed = pygame.key.get_pressed()
+        # 双通道读取按键：系统轮询 + 事件保持，避免不同平台下按键丢失
+        def is_down(*keys):
+            return any(pressed[k] or (k in self._held_keys) for k in keys)
 
         if not self.stats.game_active:
             if (
-                pressed[pygame.K_SPACE]
-                or pressed[pygame.K_RETURN]
-                or pressed[pygame.K_UP]
-                or pressed[pygame.K_w]
-                or pressed[pygame.K_DOWN]
-                or pressed[pygame.K_s]
-                or pressed[pygame.K_LEFT]
-                or pressed[pygame.K_a]
-                or pressed[pygame.K_RIGHT]
-                or pressed[pygame.K_d]
+                is_down(pygame.K_SPACE, pygame.K_RETURN, pygame.K_UP, pygame.K_w, pygame.K_DOWN, pygame.K_s, pygame.K_LEFT, pygame.K_a, pygame.K_RIGHT, pygame.K_d)
             ):
                 self._start_new_game()
             return
@@ -111,16 +109,16 @@ class GluttonousSnake:
             return
 
         new_direction = self.snake.direction
-        if pressed[pygame.K_UP] or pressed[pygame.K_w]:
+        if is_down(pygame.K_UP, pygame.K_w):
             if self.snake.direction != 'down':
                 new_direction = 'up'
-        elif pressed[pygame.K_DOWN] or pressed[pygame.K_s]:
+        elif is_down(pygame.K_DOWN, pygame.K_s):
             if self.snake.direction != 'up':
                 new_direction = 'down'
-        elif pressed[pygame.K_LEFT] or pressed[pygame.K_a]:
+        elif is_down(pygame.K_LEFT, pygame.K_a):
             if self.snake.direction != 'right':
                 new_direction = 'left'
-        elif pressed[pygame.K_RIGHT] or pressed[pygame.K_d]:
+        elif is_down(pygame.K_RIGHT, pygame.K_d):
             if self.snake.direction != 'left':
                 new_direction = 'right'
 
@@ -175,8 +173,6 @@ class GluttonousSnake:
 
         #隐藏鼠标光标
         pygame.mouse.set_visible(False)
-        # 抓取输入焦点，降低窗口焦点丢失导致的按键失效
-        pygame.event.set_grab(True)
 
     def _check_keydown_events(self, event):
         '''响应按键'''
@@ -259,12 +255,11 @@ class GluttonousSnake:
     def _snake_dead(self):
         '''响应蛇死亡'''
         self.stats.game_active = False
-        self.stats.save_score()
+        self.stats.save_score(mode='HUMAN')
         self.score_board.prep_high_score() # 更新最高分显示
 
         #恢复显示鼠标光标
         pygame.mouse.set_visible(True)
-        pygame.event.set_grab(False)
 
     def _update_screen(self):
         #每次循环都重绘屏幕
