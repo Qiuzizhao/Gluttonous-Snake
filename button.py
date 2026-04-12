@@ -34,11 +34,11 @@ class Button:
     def draw_button(self):
         # 绘制圆角按钮 + 阴影，文字更清晰
         shadow_rect = self.rect.move(0, 3)
-        pygame.draw.rect(self.screen, (9, 15, 24), shadow_rect, border_radius=12)
+        pygame.draw.rect(self.screen, (196, 218, 244), shadow_rect, border_radius=12)
         pygame.draw.rect(self.screen, self.button_color, self.rect, border_radius=12)
-        pygame.draw.rect(self.screen, (180, 215, 255), self.rect, 2, border_radius=12)
+        pygame.draw.rect(self.screen, (94, 140, 206), self.rect, 2, border_radius=12)
 
         text_shadow = self.msg_image_rect.move(0, 1)
-        shadow_img = self.font.render(self.msg_text, True, (12, 22, 36))
+        shadow_img = self.font.render(self.msg_text, True, (214, 232, 252))
         self.screen.blit(shadow_img, text_shadow)
         self.screen.blit(self.msg_image, self.msg_image_rect)

@@ -119,6 +119,7 @@ python main.py
 ### 示例截图
 
 ![AI 演示截图](./image.png)
+![亮色主题演示截图](./image2.png)
 
 ## 🗂️ 项目结构说明
 

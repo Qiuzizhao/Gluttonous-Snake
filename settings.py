@@ -15,11 +15,11 @@ class Settings:
         self.screen_width = self.COL * self.cell_size
         self.screen_height = self.ROW * self.cell_size
         self.screen_size = (self.screen_width, self.screen_height)
-        self.bg_color = (12, 17, 27)
-        self.board_color_a = (20, 28, 40)
-        self.board_color_b = (24, 33, 48)
-        self.grid_line_color = (36, 49, 70)
-        self.board_border_color = (72, 130, 255)
+        self.bg_color = (236, 244, 255)
+        self.board_color_a = (248, 252, 255)
+        self.board_color_b = (235, 245, 255)
+        self.grid_line_color = (188, 212, 238)
+        self.board_border_color = (126, 172, 232)
 
         # 帧频设置
         self.fps = 15
@@ -45,11 +45,11 @@ class Settings:
         #按钮设置
         self.button_width = 200
         self.button_height = 50
-        self.button_color = (72, 130, 255)
-        self.button_text_color = (255, 255, 255)
+        self.button_color = (126, 172, 232)
+        self.button_text_color = (14, 40, 78)
         self.ui_font_name = "segoeui"
         self.button_font = pygame.font.SysFont(self.ui_font_name, 42, bold=True)
 
         #得分板设置
-        self.scoreboard_text_color = (235, 243, 255)
+        self.scoreboard_text_color = (20, 48, 86)
         self.scoreboard_font = pygame.font.SysFont(self.ui_font_name, 44, bold=True)
