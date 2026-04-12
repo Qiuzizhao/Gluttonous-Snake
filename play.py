@@ -6,10 +6,10 @@ from snake_env_ai import SnakeAIEnv
 
 def play():
     # 1. Initialize environment with UI rendering
-    env = SnakeAIEnv(render_mode="human")
+    env = SnakeAIEnv(render_mode="human", record_scores=True)
     
-    # 2. Lower FPS to see AI actions clearly
-    env.settings.fps = 10 
+    # 2. AI演示模式帧率（较原10 FPS提升50%）
+    env.settings.fps = env.settings.ai_demo_fps
     
     model_folder = './model'
     best_model_path = None

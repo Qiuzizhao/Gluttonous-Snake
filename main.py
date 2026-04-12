@@ -52,6 +52,7 @@ class GluttonousSnake:
         while True:
             self.direction_changed_this_frame = False
             self._check_events()
+            self._poll_keyboard_state()
 
             if self.stats.game_active:
                 self._check_eat_food()
@@ -61,7 +62,7 @@ class GluttonousSnake:
 
             self._update_screen()
 
-            clock.tick(self.settings.fps)
+            clock.tick(self.settings.manual_fps)
 
     def _check_events(self):
         '''监视键盘和鼠标事件'''
@@ -80,6 +81,47 @@ class GluttonousSnake:
                 #鼠标移动控制
                 if self.settings.mouse_control:
                     self._check_mousemotion(event)
+
+    def _poll_keyboard_state(self):
+        """键盘轮询兜底：防止个别平台 KEYDOWN 丢失导致无法操控。"""
+        pressed = pygame.key.get_pressed()
+
+        if not self.stats.game_active:
+            if (
+                pressed[pygame.K_SPACE]
+                or pressed[pygame.K_RETURN]
+                or pressed[pygame.K_UP]
+                or pressed[pygame.K_w]
+                or pressed[pygame.K_DOWN]
+                or pressed[pygame.K_s]
+                or pressed[pygame.K_LEFT]
+                or pressed[pygame.K_a]
+                or pressed[pygame.K_RIGHT]
+                or pressed[pygame.K_d]
+            ):
+                self._start_new_game()
+            return
+
+        if self.direction_changed_this_frame:
+            return
+
+        new_direction = self.snake.direction
+        if pressed[pygame.K_UP] or pressed[pygame.K_w]:
+            if self.snake.direction != 'down':
+                new_direction = 'up'
+        elif pressed[pygame.K_DOWN] or pressed[pygame.K_s]:
+            if self.snake.direction != 'up':
+                new_direction = 'down'
+        elif pressed[pygame.K_LEFT] or pressed[pygame.K_a]:
+            if self.snake.direction != 'right':
+                new_direction = 'left'
+        elif pressed[pygame.K_RIGHT] or pressed[pygame.K_d]:
+            if self.snake.direction != 'left':
+                new_direction = 'right'
+
+        if new_direction != self.snake.direction:
+            self.snake.direction = new_direction
+            self.direction_changed_this_frame = True
 
     def _check_mousemotion(self, mouse_pos):
         #通过鼠标移动控制小蛇
@@ -132,9 +174,12 @@ class GluttonousSnake:
     def _check_keydown_events(self, event):
         '''响应按键'''
         if not self.stats.game_active:
+            # 未开始时：空格/回车可开局；方向键/WASD 也可直接开局并立即转向
             if event.key == pygame.K_SPACE or event.key == pygame.K_RETURN:
                 self._start_new_game()
-            return
+                return
+            if event.key in (pygame.K_UP, pygame.K_w, pygame.K_DOWN, pygame.K_s, pygame.K_LEFT, pygame.K_a, pygame.K_RIGHT, pygame.K_d):
+                self._start_new_game()
 
         if getattr(self, 'direction_changed_this_frame', False):
             return
@@ -215,7 +260,7 @@ class GluttonousSnake:
 
     def _update_screen(self):
         #每次循环都重绘屏幕
-        self.screen.fill(self.settings.bg_color)
+        self._draw_map_background()
 
         self.snake.draw_snake()
 
@@ -232,6 +277,26 @@ class GluttonousSnake:
 
         #让最近绘制的屏幕可见
         pygame.display.flip()
+
+    def _draw_map_background(self):
+        """绘制棋盘底图（不影响训练状态维度，仅UI效果）。"""
+        self.screen.fill(self.settings.bg_color)
+        cell_w = self.settings.cell_size
+        cell_h = self.settings.cell_size
+
+        for row in range(self.settings.ROW):
+            for col in range(self.settings.COL):
+                color = self.settings.board_color_a if (row + col) % 2 == 0 else self.settings.board_color_b
+                rect = pygame.Rect(col * cell_w, row * cell_h, cell_w, cell_h)
+                pygame.draw.rect(self.screen, color, rect)
+
+        for x in range(0, self.settings.screen_width + 1, cell_w):
+            pygame.draw.line(self.screen, self.settings.grid_line_color, (x, 0), (x, self.settings.screen_height), 1)
+        for y in range(0, self.settings.screen_height + 1, cell_h):
+            pygame.draw.line(self.screen, self.settings.grid_line_color, (0, y), (self.settings.screen_width, y), 1)
+
+        border_rect = pygame.Rect(0, 0, self.settings.screen_width, self.settings.screen_height)
+        pygame.draw.rect(self.screen, self.settings.board_border_color, border_rect, 3, border_radius=8)
 
 
 if __name__ == '__main__':

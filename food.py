@@ -52,22 +52,34 @@ class Food(Sprite):
         #计算格子的中心坐标
         center_x = self.cell.col * self.cell.cell_width + self.cell.cell_width / 2
         center_y = self.cell.row * self.cell.cell_height + self.cell.cell_height / 2
-        radius = min(self.cell.cell_width, self.cell.cell_height) / 2 - 2
-        
-        # 苹果的红色身体
-        apple_color = (220, 20, 60) # 深红色
+        radius = min(self.cell.cell_width, self.cell.cell_height) / 2 - 4
+
+        # 柔和外发光
+        glow_color = (255, 95, 125)
+        pygame.draw.circle(self.screen, glow_color, (int(center_x), int(center_y)), int(radius + 3), 2)
+
+        # 苹果主体
+        apple_color = (255, 74, 104)
         pygame.draw.circle(self.screen, apple_color, (int(center_x), int(center_y)), int(radius))
-        
-        # 苹果的高光
-        highlight_color = (255, 100, 100)
-        pygame.draw.circle(self.screen, highlight_color, (int(center_x - radius*0.3), int(center_y - radius*0.3)), int(radius*0.3))
-        
-        # 苹果的叶子 (绿色椭圆或多边形)
-        leaf_color = (34, 139, 34) # 森林绿
+
+        # 顶部凹陷
+        pygame.draw.circle(self.screen, (200, 40, 70), (int(center_x), int(center_y - radius * 0.6)), int(radius * 0.35))
+
+        # 高光
+        highlight_color = (255, 175, 190)
+        pygame.draw.circle(self.screen, highlight_color, (int(center_x - radius * 0.35), int(center_y - radius * 0.35)), int(radius * 0.25))
+
+        # 苹果叶子
+        leaf_color = (80, 200, 120)
         leaf_points = [
-            (center_x, center_y - radius + 2),
-            (center_x + radius * 0.5, center_y - radius - 5),
-            (center_x + radius * 0.8, center_y - radius),
-            (center_x + radius * 0.3, center_y - radius + 5)
+            (center_x, center_y - radius + 1),
+            (center_x + radius * 0.45, center_y - radius - 6),
+            (center_x + radius * 0.75, center_y - radius + 1),
+            (center_x + radius * 0.25, center_y - radius + 7)
         ]
         pygame.draw.polygon(self.screen, leaf_color, leaf_points)
+
+        # 果梗
+        stem_start = (int(center_x - 1), int(center_y - radius + 2))
+        stem_end = (int(center_x + 2), int(center_y - radius - 6))
+        pygame.draw.line(self.screen, (120, 80, 40), stem_start, stem_end, 2)

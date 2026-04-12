@@ -36,26 +36,43 @@ class Snake:
 
     def draw_snake(self):
         '''绘制蛇'''
-        #绘制蛇身
-        for cell in reversed(self.body):
+        # 绘制蛇身（由头到尾做渐变）
+        body_len = max(1, len(self.body))
+        base_color = self.settings.snake_body_color
+        for idx, cell in enumerate(reversed(self.body)):
             x = cell.col * cell.cell_width
             y = cell.row * cell.cell_height
-            rect = pygame.Rect(x + 2, y + 2, cell.cell_width - 4, cell.cell_height - 4)
-            
-            # 使用略微不同的颜色让身体有层次感
-            color = self.settings.snake_body_color
-            pygame.draw.rect(self.screen, color, rect, border_radius=5)
-            
-            # 绘制内层高光，让蛇身有立体感
-            inner_rect = pygame.Rect(x + 4, y + 4, cell.cell_width - 8, cell.cell_height - 8)
-            lighter_color = (min(color[0]+40, 255), min(color[1]+40, 255), min(color[2]+40, 255))
-            pygame.draw.rect(self.screen, lighter_color, inner_rect, border_radius=3)
-            
-        #绘制蛇头
+
+            t = idx / body_len
+            seg_color = (
+                min(255, int(base_color[0] + 40 * (1 - t))),
+                min(255, int(base_color[1] + 30 * (1 - t))),
+                min(255, int(base_color[2] + 20 * (1 - t))),
+            )
+
+            shadow_rect = pygame.Rect(x + 4, y + 5, cell.cell_width - 8, cell.cell_height - 8)
+            pygame.draw.rect(self.screen, (8, 12, 22), shadow_rect, border_radius=9)
+
+            rect = pygame.Rect(x + 3, y + 3, cell.cell_width - 6, cell.cell_height - 6)
+            pygame.draw.rect(self.screen, seg_color, rect, border_radius=9)
+
+            inner_rect = pygame.Rect(x + 7, y + 7, cell.cell_width - 14, cell.cell_height - 14)
+            highlight = (
+                min(255, seg_color[0] + 28),
+                min(255, seg_color[1] + 28),
+                min(255, seg_color[2] + 28),
+            )
+            pygame.draw.rect(self.screen, highlight, inner_rect, border_radius=6)
+
+        # 绘制蛇头
         head_x = self.head.col * self.head.cell_width
         head_y = self.head.row * self.head.cell_height
-        head_rect = pygame.Rect(head_x, head_y, self.head.cell_width, self.head.cell_height)
-        pygame.draw.rect(self.screen, self.settings.snake_head_color, head_rect, border_radius=8)
+        head_shadow = pygame.Rect(head_x + 4, head_y + 5, self.head.cell_width - 8, self.head.cell_height - 8)
+        pygame.draw.rect(self.screen, (6, 18, 14), head_shadow, border_radius=12)
+        head_rect = pygame.Rect(head_x + 2, head_y + 2, self.head.cell_width - 4, self.head.cell_height - 4)
+        pygame.draw.rect(self.screen, self.settings.snake_head_color, head_rect, border_radius=12)
+        head_inner = pygame.Rect(head_x + 7, head_y + 7, self.head.cell_width - 14, self.head.cell_height - 14)
+        pygame.draw.rect(self.screen, (155, 255, 210), head_inner, border_radius=8)
 
         #画蛇眼睛
         eye_color = (255, 255, 255) # 白色眼白
