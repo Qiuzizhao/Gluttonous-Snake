@@ -17,6 +17,7 @@ class GluttonousSnake:
         '''初始化游戏并创建游戏资源'''
 
         pygame.init()
+        pygame.key.set_repeat(1, 50)
         self.settings = Settings()
         '''
         # 全屏模式
@@ -72,7 +73,11 @@ class GluttonousSnake:
             elif event.type == pygame.MOUSEBUTTONDOWN:
                 #点击鼠标
                 mouse_pos = pygame.mouse.get_pos()
-                self._check_play_button(mouse_pos)
+                if not self.stats.game_active:
+                    # 非激活状态下，点击任意位置也可以快速开局，避免焦点问题导致误判“键盘无效”
+                    self._start_new_game()
+                else:
+                    self._check_play_button(mouse_pos)
             elif event.type == pygame.KEYDOWN:
                 #按下键盘
                 self._check_keydown_events(event)
@@ -170,6 +175,8 @@ class GluttonousSnake:
 
         #隐藏鼠标光标
         pygame.mouse.set_visible(False)
+        # 抓取输入焦点，降低窗口焦点丢失导致的按键失效
+        pygame.event.set_grab(True)
 
     def _check_keydown_events(self, event):
         '''响应按键'''
@@ -257,6 +264,7 @@ class GluttonousSnake:
 
         #恢复显示鼠标光标
         pygame.mouse.set_visible(True)
+        pygame.event.set_grab(False)
 
     def _update_screen(self):
         #每次循环都重绘屏幕
