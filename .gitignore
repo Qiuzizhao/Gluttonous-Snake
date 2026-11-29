@@ -25,3 +25,4 @@ Thumbs.db
 model/
 runs/
 *.pth
+/high_scores.json.lock

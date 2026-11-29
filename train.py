@@ -1,6 +1,8 @@
 import argparse
 import os
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import torch as th
 import torch.backends.cudnn as cudnn
@@ -91,9 +93,6 @@ def make_env(render_mode=None):
 
 
 def train(total_timesteps=None, n_envs_override=None, device_override=None):
-    os.makedirs("model", exist_ok=True)
-    os.makedirs("runs/snake_ai_training", exist_ok=True)
-
     device = device_override or select_device()
     config = resolve_train_config(device)
     if total_timesteps is not None:
@@ -101,41 +100,52 @@ def train(total_timesteps=None, n_envs_override=None, device_override=None):
     if n_envs_override is not None:
         config["n_envs"] = int(n_envs_override)
 
+    if config["total_timesteps"] < 1 or config["n_envs"] < 1:
+        raise ValueError("Total timesteps and number of environments must be positive.")
+
+    final_model = Path("model/ppo_snake_final.zip")
+    final_model.parent.mkdir(exist_ok=True)
+    os.makedirs("runs/snake_ai_training", exist_ok=True)
+
     env = SubprocVecEnv([make_env() for _ in range(config["n_envs"])], start_method="spawn")
-    env = VecMonitor(env)
-    # 环境按文档输出 HWC，SB3 CnnPolicy 需要 CHW，这里统一转置。
-    env = VecTransposeImage(env)
-
-    model = MaskablePPO(
-        policy="CnnPolicy",
-        env=env,
-        verbose=0,
-        tensorboard_log="runs/snake_ai_training",
-        learning_rate=config["learning_rate"],
-        clip_range=config["clip_range"],
-        gamma=config["gamma"],
-        n_steps=config["n_steps"],
-        batch_size=config["batch_size"],
-        n_epochs=config["n_epochs"],
-        device=device,
-    )
-
-    callbacks = [
-        TrainMetricsCallback(),
-        CheckpointCallback(
-            save_freq=max(10_000 // config["n_envs"], 1),
-            save_path="model",
-            name_prefix="ppo_snake",
-        ),
-    ]
-
-    print(f"Training start | device={device} | n_envs={config['n_envs']} | total_timesteps={config['total_timesteps']}")
     try:
+        env = VecMonitor(env)
+        # 环境按文档输出 HWC，SB3 CnnPolicy 需要 CHW，这里统一转置。
+        env = VecTransposeImage(env)
+
+        model = MaskablePPO(
+            policy="CnnPolicy",
+            env=env,
+            verbose=0,
+            tensorboard_log="runs/snake_ai_training",
+            learning_rate=config["learning_rate"],
+            clip_range=config["clip_range"],
+            gamma=config["gamma"],
+            n_steps=config["n_steps"],
+            batch_size=config["batch_size"],
+            n_epochs=config["n_epochs"],
+            device=device,
+        )
+
+        callbacks = [
+            TrainMetricsCallback(),
+            CheckpointCallback(
+                save_freq=max(10_000 // config["n_envs"], 1),
+                save_path="model",
+                name_prefix="ppo_snake",
+            ),
+        ]
+
+        print(f"Training start | device={device} | n_envs={config['n_envs']} | total_timesteps={config['total_timesteps']}")
         model.learn(total_timesteps=config["total_timesteps"], callback=callbacks, log_interval=1)
+        # Only publish a completed save, so a partial ZIP cannot replace the previous model.
+        with TemporaryDirectory(dir=final_model.parent, prefix=".training-") as folder:
+            pending_model = Path(folder) / final_model.name
+            model.save(pending_model)
+            pending_model.replace(final_model)
+        print(f"Final model saved to {final_model.as_posix()}")
     finally:
-        model.save("model/ppo_snake_final")
         env.close()
-        print("Final model saved to model/ppo_snake_final.zip")
 
 
 if __name__ == "__main__":

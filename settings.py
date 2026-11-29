@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 import pygame.font
 
 
@@ -48,8 +51,23 @@ class Settings:
         self.button_color = (126, 172, 232)
         self.button_text_color = (14, 40, 78)
         self.ui_font_name = "segoeui"
-        self.button_font = pygame.font.SysFont(self.ui_font_name, 42, bold=True)
+        self.button_font = self.load_ui_font(42, bold=True)
 
         #得分板设置
         self.scoreboard_text_color = (20, 48, 86)
-        self.scoreboard_font = pygame.font.SysFont(self.ui_font_name, 44, bold=True)
+        self.scoreboard_font = self.load_ui_font(44, bold=True)
+
+    def load_ui_font(self, size, bold=False):
+        try:
+            return pygame.font.SysFont(self.ui_font_name, size, bold=bold)
+        except TypeError:
+            # Windows 的字体注册表可能包含非文本值，直接打开常用字体文件。
+            windows_dir = os.environ.get("WINDIR")
+            if windows_dir:
+                filename = "segoeuib.ttf" if bold else "segoeui.ttf"
+                font_path = Path(windows_dir) / "Fonts" / filename
+                if font_path.is_file():
+                    return pygame.font.Font(str(font_path), size)
+            font = pygame.font.Font(None, size)
+            font.set_bold(bold)
+            return font

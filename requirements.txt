@@ -4,4 +4,6 @@ pygame>=2.3
 stable-baselines3>=2.2
 sb3-contrib>=2.2
 torch>=2.1
+tensorboard>=2.9.1
+filelock>=3.12
 pytest>=8.0

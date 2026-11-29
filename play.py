@@ -53,6 +53,8 @@ def play():
 
         # Step the environment
         obs, reward, terminated, truncated, info = env.step(action)
+        if info.get("window_closed"):
+            break
         done = terminated or truncated
         
         # Control display speed
@@ -61,8 +63,21 @@ def play():
         if done:
             score = info.get('score', 0)
             print(f"Game Over! Final Score: {score}")
-            pygame.time.wait(2000)
+            if not _wait_for_restart():
+                break
             obs, info = env.reset()
+
+    env.close()
+
+
+def _wait_for_restart():
+    deadline = pygame.time.get_ticks() + 2000
+    while (remaining := deadline - pygame.time.get_ticks()) > 0:
+        event = pygame.event.wait(remaining)
+        if event.type in (pygame.QUIT, pygame.WINDOWCLOSE):
+            return False
+    return True
+
 
 if __name__ == '__main__':
     play()

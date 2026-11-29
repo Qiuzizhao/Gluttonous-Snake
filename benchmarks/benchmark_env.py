@@ -45,9 +45,10 @@ def main():
     args = parser.parse_args()
 
     result = run_benchmark(args.episodes, args.max_steps)
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    output_path = Path(args.out)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(args.out, "w", encoding="utf-8") as f:
+    with output_path.open("w", encoding="utf-8") as f:
         f.write("# Performance Benchmark\n\n")
         f.write("| Metric | Value |\n|---|---|\n")
         f.write(f"| Episodes | {result['episodes']} |\n")

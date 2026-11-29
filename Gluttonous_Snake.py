@@ -6,6 +6,11 @@ from cell import Cell
 class Snake:
     '''管理蛇的类'''
 
+    MOVE_OFFSETS = {
+        "left": (0, -1), "right": (0, 1),
+        "up": (-1, 0), "down": (1, 0),
+    }
+
     def __init__(self, gs_game):
         '''初始化蛇并设置其初始项'''
         self.gs_game = gs_game
@@ -19,21 +24,16 @@ class Snake:
         '''让蛇头回归初始位置'''
         self.head = Cell(self.settings.snake_init_pos[0],self.settings.snake_init_pos[1], self.gs_game)
 
-    def initial_snake(self):
-        '''重置蛇'''
-
-        #定义蛇头,初始位置在屏幕中间
+    def initial_snake(self, direction=None):
+        '''重置蛇，并将身体放在初始方向的后方'''
         self.center_snake()
-
-        # 定义蛇身：settings.snake_init_length 是总长度，因此身体长度为总长度-1
-        self.body = []
-        body_len = max(0, self.settings.snake_init_length - 1)
-        for i in range(body_len):
-            temp = Cell(self.head.row, self.head.col + i + 1, self.gs_game)
-            self.body.append(temp)
-            
-        #蛇的运动方向
-        self.direction = self.settings.snake_init_direction
+        self.direction = direction or self.settings.snake_init_direction
+        row_offset, col_offset = self.MOVE_OFFSETS[self.direction]
+        self.body = [
+            Cell(self.head.row - row_offset * distance,
+                 self.head.col - col_offset * distance, self.gs_game)
+            for distance in range(1, self.settings.snake_init_length)
+        ]
 
     def draw_snake(self):
         '''绘制高清蛇模型'''
@@ -148,17 +148,13 @@ class Snake:
         low = pygame.transform.smoothscale(hi, (w, h))
         self.screen.blit(low, rect.topleft)
             
+    def next_head_position(self, direction=None):
+        row_offset, col_offset = self.MOVE_OFFSETS[direction or self.direction]
+        return self.head.row + row_offset, self.head.col + col_offset
+
     def update(self):
-        '''根据 direction 移动并调整位置'''
-        if self.direction == 'left':
-            self.head.col -=1
-        elif self.direction == 'right':
-            self.head.col +=1
-        elif self.direction == 'up':
-            self.head.row -=1
-        elif self.direction == 'down':
-            self.head.row +=1
-            
+        self.head.row, self.head.col = self.next_head_position()
+
     def move_snake(self,is_eat):
         '''处理蛇的移动'''
         #把原来的头插入到身体最前方

@@ -1,52 +1,42 @@
+import random
+
 import pygame
 from pygame import gfxdraw
 from pygame.sprite import Sprite
 
-import random
-
 from cell import Cell
 
 
+def fill_granary(game, choose_index=random.randrange):
+    missing = game.settings.food_number - len(game.granary)
+    if missing <= 0:
+        return
+
+    head = game.snake.head
+    occupied = {(head.row, head.col)}
+    occupied.update((cell.row, cell.col) for cell in game.snake.body)
+    occupied.update((food.row, food.col) for food in game.granary)
+    free_cells = [
+        (row, col)
+        for row in range(game.settings.ROW)
+        for col in range(game.settings.COL)
+        if (row, col) not in occupied
+    ]
+
+    for _ in range(min(missing, len(free_cells))):
+        row, col = free_cells.pop(choose_index(len(free_cells)))
+        game.granary.add(Food(game, row, col))
+
+
 class Food(Sprite):
-    '''表示单个食物的类'''
+    """表示单个食物的格子与外观。"""
 
-    def __init__(self, gs_game):
-        '''初始化食物并设置其起始位置'''
+    def __init__(self, game, row, col):
         super().__init__()
-        self.screen = gs_game.screen
-        self.settings = gs_game.settings
-        
-        self.granary = gs_game.granary
-
-        #随机生成食物所在的行列
-        #判断食物是否生成在蛇上
-        while True:
-
-            self.row = random.randint(0, self.settings.ROW - 1)
-            self.col = random.randint(0, self.settings.COL - 1)
-
-            is_collision = False
-            #判断是否在蛇头
-            if self.row == gs_game.snake.head.row and self.col == gs_game.snake.head.col:
-                is_collision = True
-
-            #判断是否在蛇身
-            for snake_body_cell in gs_game.snake.body:
-                if self.row == snake_body_cell.row and self.col == snake_body_cell.col:
-                    is_collision = True
-                    break
-                
-            #判断是当前位置是否已经存在食物
-            for exist_food in self.granary:
-                if self.row == exist_food.row and self.col == exist_food.col:
-                    is_collision = True
-                    break
-
-            if not is_collision:
-                break
-
-        #生成cell
-        self.cell = Cell(self.row, self.col, gs_game)
+        self.screen = game.screen
+        self.row = row
+        self.col = col
+        self.cell = Cell(row, col, game)
 
     def draw_food(self):
         '''在屏幕上绘制食物（苹果）'''

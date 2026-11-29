@@ -7,7 +7,7 @@ import pygame
 from gymnasium import spaces
 
 from Gluttonous_Snake import Snake
-from food import Food
+from food import fill_granary
 from game_stats import GameStats
 from scoreboard import Scoreboard
 from settings import Settings
@@ -71,6 +71,7 @@ class SnakeAIEnv(gym.Env):
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         self.stats.reset_stats()
+        self.score_board.prep_score()
         self.stats.game_active = True
         self.frame_iteration = 0
         self.steps_without_food = 0
@@ -80,24 +81,11 @@ class SnakeAIEnv(gym.Env):
         self.snake.direction = self.settings.snake_init_direction
 
         self.granary.empty()
-        self._create_granary()
+        fill_granary(self, self.np_random.integers)
         return self._get_state(), {}
 
-    def _create_granary(self):
-        while len(self.granary) < self.settings.food_number:
-            self.granary.add(Food(self))
-
     def _next_head_position(self, action: int):
-        row, col = self.snake.head.row, self.snake.head.col
-        if action == 0:
-            row -= 1
-        elif action == 1:
-            col -= 1
-        elif action == 2:
-            col += 1
-        elif action == 3:
-            row += 1
-        return row, col
+        return self.snake.next_head_position(self.ACTION_TO_DIR[action].name.lower())
 
     def _food_coords(self):
         return {(food.row, food.col) for food in self.granary.sprites()}
@@ -142,14 +130,14 @@ class SnakeAIEnv(gym.Env):
         return False
 
     def step(self, action):
-        self.frame_iteration += 1
-        self.steps_without_food += 1
-
         if self.render_mode == "human":
             for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    obs = self._get_state()
-                    return obs, 0.0, False, True, {"score": self.stats.score}
+                if event.type in (pygame.QUIT, pygame.WINDOWCLOSE):
+                    info = {"score": self.stats.score, "window_closed": True}
+                    return self._get_state(), 0.0, False, True, info
+
+        self.frame_iteration += 1
+        self.steps_without_food += 1
 
         action = int(action)
         self.direction = self.ACTION_TO_DIR[action]
@@ -169,7 +157,6 @@ class SnakeAIEnv(gym.Env):
 
         if eats_food:
             self._remove_food_at(*head_after)
-            self._create_granary()
             self.stats.score += 1
             self.steps_without_food = 0
             self.score_board.prep_score()
@@ -183,6 +170,8 @@ class SnakeAIEnv(gym.Env):
             if self.record_scores:
                 self.stats.save_score(mode='AI')
                 self.score_board.prep_high_score()
+            if self.render_mode == "human":
+                self._update_screen()
             obs = self._get_state()
             return obs, reward, True, False, {"score": self.stats.score}
 
@@ -195,6 +184,9 @@ class SnakeAIEnv(gym.Env):
                 self.score_board.prep_high_score()
             obs = self._get_state()
             return obs, reward, True, False, {"score": self.stats.score}
+
+        if eats_food:
+            fill_granary(self, self.np_random.integers)
 
         reward = 0.0
         if dist_after < dist_before:

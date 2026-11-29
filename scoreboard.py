@@ -1,6 +1,6 @@
-import pygame.font
+from functools import cached_property
 
-from Gluttonous_Snake import Snake
+import pygame
 
 
 class Scoreboard:
@@ -72,7 +72,15 @@ class Scoreboard:
         self.screen.blit(self.score_image, self.score_rect)
         self.screen.blit(self.high_score_image, self.high_score_rect)
         
-    def show_leaderboard(self):
+    @cached_property
+    def leaderboard_fonts(self):
+        return (
+            self.settings.load_ui_font(34, bold=True),
+            self.settings.load_ui_font(26, bold=True),
+            self.settings.load_ui_font(19),
+        )
+
+    def show_leaderboard(self, title="Leaderboard"):
         '''在游戏未开始时显示排行榜'''
         # 亮色主题：使用浅色柔和遮罩
         overlay = pygame.Surface((self.settings.screen_width, self.settings.screen_height), pygame.SRCALPHA)
@@ -91,8 +99,8 @@ class Scoreboard:
         pygame.draw.rect(self.screen, (156, 192, 236), panel_rect, 2, border_radius=12)
         
         # 绘制标题
-        title_font = pygame.font.SysFont(self.settings.ui_font_name, 34, bold=True)
-        title_image = self._render_text("Leaderboard", title_font, (22, 56, 98))
+        title_font, score_font, time_font = self.leaderboard_fonts
+        title_image = self._render_text(title, title_font, (22, 56, 98))
         title_rect = title_image.get_rect()
         title_rect.centerx = panel_rect.centerx
         title_rect.top = panel_rect.top + 16
@@ -100,8 +108,6 @@ class Scoreboard:
         
         # 绘制记录
         start_y = title_rect.bottom + 10
-        score_font = pygame.font.SysFont(self.settings.ui_font_name, 26, bold=True)
-        time_font = pygame.font.SysFont(self.settings.ui_font_name, 19)
         
         if not self.stats.high_scores:
             empty_msg = self._render_text("No Records Yet", score_font, (50, 86, 128))
