@@ -38,51 +38,33 @@ class Food(Sprite):
         self.col = col
         self.cell = Cell(row, col, game)
 
-    def draw_food(self):
-        '''在屏幕上绘制食物（苹果）'''
-        #计算格子的中心坐标
-        center_x = self.cell.col * self.cell.cell_width + self.cell.cell_width / 2
-        center_y = self.cell.row * self.cell.cell_height + self.cell.cell_height / 2
-        radius = min(self.cell.cell_width, self.cell.cell_height) / 2 - 4
-
-        # 柔和外发光
-        glow_color = (255, 95, 125)
-        self._draw_aa_ring((center_x, center_y), radius + 3, glow_color, 2)
-
-        # 苹果主体
-        apple_color = (255, 74, 104)
-        self._draw_aa_circle((center_x, center_y), radius, apple_color)
-
-        # 顶部凹陷
-        self._draw_aa_circle((center_x, center_y - radius * 0.6), radius * 0.35, (200, 40, 70))
-
-        # 高光
-        highlight_color = (255, 175, 190)
-        self._draw_aa_circle((center_x - radius * 0.35, center_y - radius * 0.35), radius * 0.25, highlight_color)
-
-        # 苹果叶子
-        leaf_color = (80, 200, 120)
-        leaf_points = [
-            (center_x, center_y - radius + 1),
-            (center_x + radius * 0.45, center_y - radius - 6),
-            (center_x + radius * 0.75, center_y - radius + 1),
-            (center_x + radius * 0.25, center_y - radius + 7)
+    def draw_food(self, screen=None):
+        if screen is None:
+            screen = self.screen
+        settings = self.cell.settings
+        cw = screen.get_width() / settings.COL
+        ch = screen.get_height() / settings.ROW
+        center_x = (self.col + 0.5) * cw
+        center_y = (self.row + 0.52) * ch
+        radius = min(cw, ch) * 0.38
+        x, y = round(center_x), round(center_y)
+        glow = max(1, round(radius * 1.13))
+        gfxdraw.aacircle(screen, x, y, glow, (255, 133, 150))
+        self._draw_circle(screen, center_x, center_y, radius, (255, 74, 104))
+        self._draw_circle(screen, center_x - 0.3 * radius, center_y - 0.31 * radius,
+                          0.26 * radius, (255, 178, 193))
+        leaf = [
+            (x, y - radius),
+            (x + 0.42 * radius, y - 1.31 * radius),
+            (x + 0.77 * radius, y - 1.09 * radius),
+            (x + 0.25 * radius, y - 0.79 * radius),
         ]
-        pygame.draw.polygon(self.screen, leaf_color, leaf_points)
+        pygame.draw.polygon(screen, (66, 189, 111), leaf)
+        pygame.draw.line(screen, (119, 78, 43), (x, y - 0.84 * radius),
+                         (x + 0.12 * radius, y - 1.25 * radius), max(1, round(radius * 0.12)))
 
-        # 果梗
-        stem_start = (int(center_x - 1), int(center_y - radius + 2))
-        stem_end = (int(center_x + 2), int(center_y - radius - 6))
-        pygame.draw.line(self.screen, (120, 80, 40), stem_start, stem_end, 2)
-
-    def _draw_aa_circle(self, pos, radius, color):
-        x, y = int(pos[0]), int(pos[1])
-        r = max(1, int(radius))
-        gfxdraw.aacircle(self.screen, x, y, r, color)
-        gfxdraw.filled_circle(self.screen, x, y, r, color)
-
-    def _draw_aa_ring(self, pos, radius, color, width=1):
-        x, y = int(pos[0]), int(pos[1])
-        for i in range(max(1, int(width))):
-            r = max(1, int(radius) - i)
-            gfxdraw.aacircle(self.screen, x, y, r, color)
+    @staticmethod
+    def _draw_circle(screen, x, y, radius, color):
+        x, y, radius = round(x), round(y), max(1, round(radius))
+        gfxdraw.aacircle(screen, x, y, radius, color)
+        gfxdraw.filled_circle(screen, x, y, radius, color)

@@ -30,7 +30,7 @@ def prepare_final_apple(game):
 
 def test_ai_awards_full_board_win(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    env = SnakeAIEnv(record_scores=True)
+    env = SnakeAIEnv(record_scores=True, score_strategy="cycle")
     env.reset(seed=42)
     prepare_final_apple(env)
 
@@ -43,6 +43,7 @@ def test_ai_awards_full_board_win(tmp_path, monkeypatch):
     assert len(env.snake.body) + 1 == env.grid_size
     assert not env.granary
     assert env.stats.high_scores[0]["mode"] == "AI"
+    assert env.stats.load_high_scores()[0]["strategy"] == "cycle"
     env.close()
 
 

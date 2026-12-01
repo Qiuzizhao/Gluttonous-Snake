@@ -7,6 +7,7 @@ import pygame
 from gymnasium import spaces
 
 from Gluttonous_Snake import Snake
+from board_view import draw_board
 from food import fill_granary
 from game_stats import GameStats
 from scoreboard import Scoreboard
@@ -27,13 +28,14 @@ class SnakeAIEnv(gym.Env):
     ACTION_TO_DIR = {0: Direction.UP, 1: Direction.LEFT, 2: Direction.RIGHT, 3: Direction.DOWN}
     OPPOSITE_ACTION = {0: 3, 1: 2, 2: 1, 3: 0}
 
-    def __init__(self, render_mode=None, record_scores=False):
+    def __init__(self, render_mode=None, record_scores=False, *, score_strategy=None):
         super().__init__()
         pygame.init()
 
         self.settings = Settings()
         self.render_mode = render_mode
         self.record_scores = record_scores
+        self.score_strategy = score_strategy
         self.grid_h = self.settings.ROW
         self.grid_w = self.settings.COL
         self.grid_size = self.grid_h * self.grid_w
@@ -168,7 +170,7 @@ class SnakeAIEnv(gym.Env):
         if snake_size >= self.grid_size:
             reward = max_growth * 0.1
             if self.record_scores:
-                self.stats.save_score(mode='AI')
+                self.stats.save_score(mode="AI", strategy=self.score_strategy)
                 self.score_board.prep_high_score()
             if self.render_mode == "human":
                 self._update_screen()
@@ -180,7 +182,7 @@ class SnakeAIEnv(gym.Env):
             power_val = (self.grid_size - snake_size) / max_growth
             reward = -math.pow(max_growth, power_val) * 0.1
             if self.record_scores:
-                self.stats.save_score(mode='AI')
+                self.stats.save_score(mode="AI", strategy=self.score_strategy)
                 self.score_board.prep_high_score()
             obs = self._get_state()
             return obs, reward, True, False, {"score": self.stats.score}
@@ -217,31 +219,9 @@ class SnakeAIEnv(gym.Env):
         return self.action_masks()
 
     def _update_screen(self):
-        self._draw_map_background()
-        self.snake.draw_snake()
-        for food in self.granary.sprites():
-            food.draw_food()
+        draw_board(self)
         self.score_board.show_score()
         pygame.display.flip()
-
-    def _draw_map_background(self):
-        self.screen.fill(self.settings.bg_color)
-        cell_w = self.settings.cell_size
-        cell_h = self.settings.cell_size
-
-        for row in range(self.settings.ROW):
-            for col in range(self.settings.COL):
-                color = self.settings.board_color_a if (row + col) % 2 == 0 else self.settings.board_color_b
-                rect = pygame.Rect(col * cell_w, row * cell_h, cell_w, cell_h)
-                pygame.draw.rect(self.screen, color, rect)
-
-        for x in range(0, self.settings.screen_width + 1, cell_w):
-            pygame.draw.line(self.screen, self.settings.grid_line_color, (x, 0), (x, self.settings.screen_height), 1)
-        for y in range(0, self.settings.screen_height + 1, cell_h):
-            pygame.draw.line(self.screen, self.settings.grid_line_color, (0, y), (self.settings.screen_width, y), 1)
-
-        border_rect = pygame.Rect(0, 0, self.settings.screen_width, self.settings.screen_height)
-        pygame.draw.rect(self.screen, self.settings.board_border_color, border_rect, 3, border_radius=8)
 
     def _get_state(self):
         """按文档生成 84x84x3 uint8 RGB 状态。"""

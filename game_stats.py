@@ -15,6 +15,9 @@ class GameStats:
         self.game_active = False
 
         self.scores_file = "high_scores.json"
+        self.refresh_high_scores()
+
+    def refresh_high_scores(self):
         self.high_scores = self.load_high_scores()
         self.high_score = self.high_scores[0]["score"] if self.high_scores else 0
 
@@ -51,13 +54,15 @@ class GameStats:
         scores.sort(key=lambda record: record["score"], reverse=True)
         return scores[:5]
 
-    def save_score(self, mode="HUMAN"):
+    def save_score(self, mode="HUMAN", *, strategy=None):
         path = Path(self.scores_file)
         entry = {
             "score": self.score,
             "time": datetime.now().strftime("%Y-%m-%d %H:%M"),
             "mode": mode,
         }
+        if mode == "AI" and strategy is not None:
+            entry["strategy"] = strategy
 
         with FileLock(f"{path}.lock"):
             scores = self._read_scores(path)
